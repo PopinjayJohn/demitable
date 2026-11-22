@@ -12,6 +12,8 @@ export interface TabletopToken {
   side?: string;
   hidden?: boolean;
   visible_to?: string[];
+  /** Live hit points (ADR-0069). Absent means unknown, not zero. */
+  hp?: number;
   x?: number;
   y?: number;
   [key: string]: unknown;
@@ -34,6 +36,7 @@ export interface TabletopEncounter {
   participants?: any[];
   visible_tokens?: string[];
   hidden_tokens?: string[];
+  map?: string;
   [key: string]: unknown;
 }
 
@@ -109,15 +112,62 @@ export async function moveToken(
   x: number,
   y: number,
   fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> = fetch,
+  extra?: { hp?: number },
 ): Promise<any> {
   const url = sid
     ? `/api/v1/sessions/${encodeURIComponent(sid)}/encounters/${encodeURIComponent(eid)}/move`
     : `/api/v1/encounters/${encodeURIComponent(eid)}/move`;
+  const body: Record<string, unknown> = { token: tokenId, token_id: tokenId, x, y };
+  if (extra?.hp !== undefined) body.hp = extra.hp;
   const res = await fetchImpl(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     credentials: "same-origin",
-    body: JSON.stringify({ token: tokenId, token_id: tokenId, x, y }),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let msg = `${res.status}`;
+    try {
+      const j = await res.json();
+      if (j?.error?.message) msg = j.error.message;
+      else if (j?.message) msg = j.message;
+    } catch {}
+    const e = new Error(msg);
+    (e as any).status = res.status;
+    throw e;
+  }
+  return res.json();
+}
+
+/** Set a token's live HP (ADR-0069). x/y echo the token's current
+ * position so the call is HP-only; the turn/visibility gate applies. */
+export async function setTokenHP(
+  sid: string,
+  eid: string,
+  tokenId: string,
+  x: number,
+  y: number,
+  hp: number,
+  fetchImpl?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+): Promise<any> {
+  return moveToken(sid, eid, tokenId, x, y, fetchImpl ?? fetch, { hp });
+}
+
+/** Add a token to an encounter (e.g. dropped from the sidebar). */
+export async function addToken(
+  sid: string,
+  eid: string,
+  token: { note_uid?: string; note?: string; x?: number; y?: number; hidden?: boolean; id?: string },
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> = fetch,
+): Promise<any> {
+  const url = sid
+    ? `/api/v1/sessions/${encodeURIComponent(sid)}/encounters/${encodeURIComponent(eid)}/tokens`
+    : `/api/v1/encounters/${encodeURIComponent(eid)}/tokens`;
+  const res = await fetchImpl(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    credentials: "same-origin",
+    body: JSON.stringify({ tokens: [token] }),
   });
   if (!res.ok) {
     let msg = `${res.status}`;
@@ -154,3 +204,36 @@ export async function advanceTurn(
 export { loadTabletop as loadTable };
 export { loadTabletop as tabletopLoader };
 export { assertZeroVaultReads } from "./dashboard";
+
+/** Default grid: 32 px squares, 5 feet each. */
+export const DEFAULT_CELL_PX = 32;
+export const DEFAULT_FEET_PER_CELL = 5;
+
+/** Snap a world point to the grid. */
+export function snapToGrid(x: number, y: number, cell: number = DEFAULT_CELL_PX): { x: number; y: number } {
+  if (!(cell > 0)) return { x, y };
+  return { x: Math.round(x / cell) * cell, y: Math.round(y / cell) * cell };
+}
+
+/** Euclidean distance in feet between two world points. */
+export function feetBetween(ax: number, ay: number, bx: number, by: number, cellPx: number = DEFAULT_CELL_PX, feetPerCell: number = DEFAULT_FEET_PER_CELL): number {
+  if (!(cellPx > 0)) return 0;
+  return (Math.hypot(bx - ax, by - ay) / cellPx) * feetPerCell;
+}
+
+/** Encounter map reference → fetchable asset URL, or null. Accepts a
+ * vault-relative path ("Assets/Maps/x.webm"); absolute URLs and parent
+ * traversals are rejected rather than normalised. */
+export function mapAssetUrl(map: unknown): string | null {
+  if (typeof map !== "string") return null;
+  const t = map.trim();
+  if (!t || /^(https?:|data:|blob:|\/)/i.test(t)) return null;
+  const parts = t.split("/").filter((p) => p !== "" && p !== ".");
+  if (parts.length === 0 || parts.includes("..")) return null;
+  return "/asset/" + parts.join("/");
+}
+
+/** Whether a map URL should stream as video rather than load as an image. */
+export function isVideoSrc(url: string | null): url is string {
+  return !!url && /\.(mp4|webm|ogv)(\?|#|$)/i.test(url);
+}

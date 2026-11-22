@@ -64,3 +64,36 @@ describe("tabletop loader", () => {
     );
   });
 });
+
+describe("battle-map helpers", () => {
+  it("snaps to the grid, ignoring degenerate cell sizes", async () => {
+    const { snapToGrid } = await import("./tabletop");
+    expect(snapToGrid(100, 140)).toEqual({ x: 96, y: 128 });
+    expect(snapToGrid(100, 140, 0)).toEqual({ x: 100, y: 140 });
+    expect(snapToGrid(100, 140, -5)).toEqual({ x: 100, y: 140 });
+  });
+
+  it("measures feet between world points", async () => {
+    const { feetBetween } = await import("./tabletop");
+    expect(feetBetween(0, 0, 32, 0)).toBe(5);
+    expect(feetBetween(0, 0, 96, 128)).toBe(25);
+    expect(feetBetween(0, 0, 0, 0)).toBe(0);
+  });
+
+  it("maps encounter map refs to asset URLs, rejecting the rest", async () => {
+    const { mapAssetUrl } = await import("./tabletop");
+    expect(mapAssetUrl("Assets/Maps/x.webm")).toBe("/asset/Assets/Maps/x.webm");
+    expect(mapAssetUrl("  Assets/x.png  ")).toBe("/asset/Assets/x.png");
+    for (const bad of ["", null, undefined, 42, "http://evil/x.png", "/etc/passwd", "../secret", "data:text/html,x"]) {
+      expect(mapAssetUrl(bad)).toBeNull();
+    }
+  });
+
+  it("detects video maps by extension", async () => {
+    const { isVideoSrc } = await import("./tabletop");
+    expect(isVideoSrc("/asset/Maps/x.webm")).toBe(true);
+    expect(isVideoSrc("/asset/Maps/x.mp4")).toBe(true);
+    expect(isVideoSrc("/asset/Maps/x.png")).toBe(false);
+    expect(isVideoSrc(null)).toBe(false);
+  });
+});

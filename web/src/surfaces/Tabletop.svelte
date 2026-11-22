@@ -11,6 +11,11 @@
   import { appState } from "../lib/appstate.svelte";
   import Icon from "../components/Icon.svelte";
 
+  // The battle renderer loads lazily so readers never pay for Pixi
+  // (decision 7 of the VTT scope). jsdom cannot boot it, so it stays
+  // out of unit tests; the Playwright harness covers it instead.
+  let BattleMap: any = $state(null);
+
   let encounter = $state<TabletopEncounter | null>(null);
   let status = $state<string>("idle");
   let dragging = $state<string | null>(null);
@@ -119,6 +124,7 @@
   $effect(() => { void sid; void eid; void load(); });
 
   onMount(() => {
+    import("../components/BattleMap.svelte").then((m) => { BattleMap = m.default; }).catch(() => {});
     const params = new URLSearchParams(location.search);
     if (params.get("session") || params.get("sid")) appState.sessionId = params.get("session") || params.get("sid") || "";
     if (params.get("encounter") || params.get("eid")) appState.encounterId = params.get("encounter") || params.get("eid") || "";
