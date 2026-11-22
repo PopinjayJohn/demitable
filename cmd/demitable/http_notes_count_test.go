@@ -53,7 +53,7 @@ func TestHTTPNotesCountGMvsAnonymous(t *testing.T) {
 	tk := tokenKeyFor(v)
 	gmTok, _ := issueToken(tk, tokenClaims{Kind: "gm"})
 
-	// GM -> 26
+	// GM -> 1710 (all but the private journal)
 	greq, _ := http.NewRequest("GET", srv.URL+"/api/v1/notes", nil)
 	greq.Header.Set("Authorization", "Bearer "+gmTok)
 	gresp, err := http.DefaultClient.Do(greq)
@@ -65,11 +65,11 @@ func TestHTTPNotesCountGMvsAnonymous(t *testing.T) {
 	io.Copy(io.Discard, gresp.Body)
 	gresp.Body.Close()
 	gitems, _ := gout["items"].([]any)
-	if len(gitems) != 26 {
-		t.Fatalf("GM count=%d want 26", len(gitems))
+	if len(gitems) != 1710 {
+		t.Fatalf("GM count=%d want 1710", len(gitems))
 	}
 
-	// anonymous -> 1
+	// anonymous -> 1691 (the public corpus + the tide-wall notice)
 	areq, _ := http.NewRequest("GET", srv.URL+"/api/v1/notes", nil)
 	aresp, err := http.DefaultClient.Do(areq)
 	if err != nil {
@@ -80,7 +80,7 @@ func TestHTTPNotesCountGMvsAnonymous(t *testing.T) {
 	io.Copy(io.Discard, aresp.Body)
 	aresp.Body.Close()
 	aitems, _ := aout["items"].([]any)
-	if len(aitems) != 1 {
-		t.Fatalf("anonymous count=%d want 1", len(aitems))
+	if len(aitems) != 1691 {
+		t.Fatalf("anonymous count=%d want 1691", len(aitems))
 	}
 }

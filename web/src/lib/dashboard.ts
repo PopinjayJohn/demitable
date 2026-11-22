@@ -140,7 +140,12 @@ export async function loadDashboard(
       return true;
     }
     const campaign = rec.campaign;
-    if (!campaign) return true;
+    // A missing campaign is only a flag when the note is not public:
+    // the public corpus (the mirrored SRD reference plus public
+    // documents) belongs to no campaign by design, and treating all of
+    // it as needing attention buried the notes that actually do. The
+    // effective visibility is the viewer's truth, not the raw field.
+    if (!campaign && surfaceVisibility(n) !== "public") return true;
     return false;
   });
 

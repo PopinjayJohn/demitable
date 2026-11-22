@@ -2,6 +2,7 @@ package export
 
 import (
 	"encoding/json"
+	"html"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,9 +86,10 @@ func TestExportHTMLVisibleSetBothDirections(t *testing.T) {
 	visible := visibleNames(v, p)
 	invisible := invisibleNotes(v, p)
 
-	// every visible note present
+	// every visible note present, under the export's own escaping
+	// (names render through html/template: & -> &amp;, ' -> &#39;)
 	for _, name := range visible {
-		if !strings.Contains(s, name) {
+		if !strings.Contains(s, html.EscapeString(name)) {
 			t.Errorf("missing visible note: %s", name)
 		}
 	}
@@ -101,8 +103,8 @@ func TestExportHTMLVisibleSetBothDirections(t *testing.T) {
 			t.Errorf("leaked invisible note body: %s", n.Name)
 		}
 	}
-	if len(visible) != 25 {
-		t.Errorf("visible count = %d, want 25", len(visible))
+	if len(visible) != 1710 {
+		t.Errorf("visible count = %d, want 1710", len(visible))
 	}
 }
 
@@ -122,16 +124,16 @@ func TestExportPlayerVisibleSet(t *testing.T) {
 	s := string(data)
 
 	visible := visibleNames(v, p)
-	if len(visible) != 22 {
-		t.Fatalf("expected 22 visible, got %d", len(visible))
+	if len(visible) != 1707 {
+		t.Fatalf("expected 1707 visible, got %d", len(visible))
 	}
 	for _, name := range visible {
-		if !strings.Contains(s, name) {
+		if !strings.Contains(s, html.EscapeString(name)) {
 			t.Errorf("missing visible note: %s", name)
 		}
 	}
-	if got := countSubstring(s, `<section id="note-`); got != 22 {
-		t.Errorf("section count = %d, want 22", got)
+	if got := countSubstring(s, `<section id="note-`); got != 1707 {
+		t.Errorf("section count = %d, want 1707", got)
 	}
 	for _, n := range invisibleNotes(v, p) {
 		if len(n.Body) > 20 && strings.Contains(s, n.Body) {
@@ -286,7 +288,7 @@ func TestExportThreeTools(t *testing.T) {
 		data, _ := os.ReadFile(out)
 		s := string(data)
 		for _, name := range visible {
-			if !strings.Contains(s, name) {
+			if !strings.Contains(s, html.EscapeString(name)) {
 				t.Errorf("html: missing %s", name)
 			}
 		}
@@ -331,7 +333,7 @@ func TestExportThreeTools(t *testing.T) {
 		})
 		combined := all.String()
 		for _, name := range visible {
-			if !strings.Contains(combined, name) {
+			if !strings.Contains(combined, html.EscapeString(name)) {
 				t.Errorf("site: missing %s", name)
 			}
 		}

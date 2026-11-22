@@ -13,6 +13,11 @@
 
   const collapsed = $derived(appState.sidebarCollapsed);
 
+  // The attention list is capped: a corpus-wide flood (every unscoped
+  // note at once) must not blow up the sidebar. The toggle reveals all.
+  const ATTENTION_LIMIT = 15;
+  let showAllAttention = $state(false);
+
   const filteredVaultNotes = $derived(
     vaultStore.notes.filter((n) => campaignMatches(n, appState.campaignFilter)),
   );
@@ -39,7 +44,7 @@
       <ul class="side-list">
         {#each [["home", "Home", "scroll"], ["explorer", "Vault explorer", "list"], ["editor", "Editor", "pencil"], ["player", "Player view", "user"], ["chat", "Chat", "note"]] as [id, label, icon]}
           <li>
-            <button class="side-item" class:is-active={appState.wikiView === id} onclick={() => (appState.wikiView = id as any)}>
+            <button class="side-item" class:is-active={appState.wikiView === id} onclick={() => appState.go("wiki", id as any)}>
               <Icon name={icon as any} size={14} /><span>{label}</span>
             </button>
           </li>
@@ -79,7 +84,7 @@
         <p class="side-note">Nothing needs attention.</p>
       {:else}
         <ul class="side-list">
-          {#each vaultStore.attention as n (n.uid)}
+          {#each (showAllAttention ? vaultStore.attention : vaultStore.attention.slice(0, ATTENTION_LIMIT)) as n (n.uid)}
             <li>
               <button class="side-item side-item--warn" onclick={() => openNote(String(n.uid))}>
                 <Icon name="warning" size={14} /><span class="side-item__name">{String(n.name ?? n.uid)}</span>
@@ -87,6 +92,11 @@
             </li>
           {/each}
         </ul>
+        {#if vaultStore.attention.length > ATTENTION_LIMIT}
+          <button class="btn btn--sm" onclick={() => (showAllAttention = !showAllAttention)} aria-expanded={showAllAttention}>
+            {showAllAttention ? "Show less" : `Show all ${vaultStore.attention.length}`}
+          </button>
+        {/if}
       {/if}
     </SideSection>
 

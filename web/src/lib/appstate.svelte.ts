@@ -3,6 +3,7 @@
 // content as a snippet so context stays local to the surface that owns
 // the data; the frame only decides where it renders.
 import type { Snippet } from "svelte";
+import { buildRoute, parseRoute } from "./router";
 
 export type Group = "wiki" | "vtt" | "creator";
 export type WikiView = "home" | "explorer" | "viewer" | "editor" | "player" | "chat";
@@ -29,6 +30,8 @@ function loadSections(): Record<string, boolean> {
 class AppState {
   group: Group = $state<Group>("wiki");
   wikiView: WikiView = $state<WikiView>("home");
+  // Where the editor was opened from (null until first entry).
+  previousWikiView: WikiView | null = $state(null);
   theme: "light" | "dark" = $state("light");
   proof: Proof = $state("none");
   selectedUid: string | null = $state(null);
@@ -81,12 +84,83 @@ class AppState {
   }
 
   go(group: Group, view?: WikiView) {
+    if (group === "wiki" && view === "editor" && this.group === "wiki" && this.wikiView !== "editor") {
+      // Remember where the editor was opened from so its Back button
+      // returns to the previous page instead of always landing on the
+      // viewer. Only wiki views are tracked; anything else falls back
+      // to the viewer.
+      this.previousWikiView = this.wikiView;
+    }
     this.group = group;
     if (group === "wiki" && view) this.wikiView = view;
+    pushRoute();
   }
 }
 
 export const appState = new AppState();
+
+// --- URL history -----------------------------------------------------------
+// Every page is its own URL (history API), so the browser back and
+// forward buttons work and pages are deep-linkable. go() pushes a new
+// entry; note selection within a view replaces the current entry so
+// browsing notes does not flood the history.
+
+function currentRouteURL(): string {
+  return buildRoute(appState.group, appState.wikiView, appState.selectedUid);
+}
+
+function writeRoute(replace: boolean) {
+  try {
+    const url = currentRouteURL();
+    if (url === location.pathname + location.search) return;
+    if (replace) history.replaceState(null, "", url);
+    else history.pushState(null, "", url);
+  } catch {
+    // Non-browser contexts (tests without a location) stay on in-memory state.
+  }
+}
+
+function pushRoute() {
+  writeRoute(false);
+}
+
+/** Replace the current history entry with the current state. No-op when already in sync. */
+export function replaceRoute() {
+  writeRoute(true);
+}
+
+/** Apply a parsed location to the navigation state. Unknown paths fall back to home. */
+export function applyRoute(pathname: string, search: string) {
+  const r = parseRoute(pathname, search);
+  if (!r) {
+    appState.group = "wiki";
+    appState.wikiView = "home";
+    appState.selectedUid = null;
+    try {
+      history.replaceState(null, "", "/");
+    } catch { /* ignore */ }
+    return;
+  }
+  appState.group = r.group;
+  if (r.view) appState.wikiView = r.view;
+  appState.selectedUid = r.noteUid;
+}
+
+// Pick up a deep link on load. Unknown paths are normalised to "/".
+try {
+  if (typeof window !== "undefined" && typeof location !== "undefined") {
+    const r = parseRoute(location.pathname, location.search);
+    if (r) {
+      appState.group = r.group;
+      if (r.view) appState.wikiView = r.view;
+      appState.selectedUid = r.noteUid;
+    } else if (location.pathname !== "/") {
+      history.replaceState(null, "", "/");
+    }
+  }
+} catch {
+  // Non-browser contexts keep the in-memory defaults.
+}
 
 export function applyThemeProof() {
   try {

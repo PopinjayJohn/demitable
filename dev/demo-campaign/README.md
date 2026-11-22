@@ -45,7 +45,7 @@ Run the test:
 go test ./dev/demo-campaign/
 ```
 
-Fifteen tests. Every one of them is a claim about the schema, and the
+Seventeen tests. Every one of them is a claim about the schema, and the
 failing ones are the findings.
 
 ---
@@ -86,6 +86,23 @@ do not know yet that the salt was *meant* to be lost.
 | `Campaigns/saltdebt/Journals/Ilva - Salt and Iron.md` | `journal` | `private` | `active` | `p_ilva` |
 | `Tables/Saltmere Faces.md` | `table` | `party` | `active` | — |
 | `Notes/Handouts/The Causeway Notice.md` | `handout` | `public` | `active` | — (no campaign) |
+| `compendium/…` (1,565 notes) | `content` | `public` | `active` | — (SRD 5.2.1 mirror, no campaign) |
+| `rules/…` (125 notes) | `content` | `public` | `active` | — (SRD 5.2.1 mirror, no campaign) |
+
+The `compendium/` and `rules/` trees are byte-identical copies of the
+SRD vault's output, with three mechanical changes per file and no
+others: `visibility: party` becomes `visibility: public`, `workflow:
+active` is added, and remote image lines are stripped (375 lines, all
+`![](https://…)` token art the export plugin refuses to ship, plus one
+stray non-SRD URL). Uids, names, bodies and attribution are untouched,
+so the corpus and the campaign exercise the same shapes. The whole
+mirror is public with no campaign: campaign-membership for 1,690 notes
+would put the bestiary on the shared display, and party-without-campaign
+would break the campaign boundary rule — so the reference corpus is
+public, like the tide-wall notice. Twenty-one names exist in both trees
+(the Shield spell and the Shield item, nine mounts as beasts and as
+gear, and so on); the app's literal index is set-based and tolerates
+that, and no campaign note shares a key with a mirror note.
 
 Every case the brief asked for is here, and a few more: a **journal** with
 `visibility: private`, a **handout** revealed to two players and not a
@@ -98,18 +115,18 @@ and is therefore GM-only (ADR-0026).
 
 | Principal | Sees |
 |---|---|
-| `gm` | 20 of 21 — everything except the private journal, which is private even from the GM (ADR-0048) |
-| `p_ilva` | 17 — the 14 shared notes, the public notice, the bond, and her own journal |
-| `p_orson` | 17 — the 14 shared notes, the public notice, the bond, and the Cormorant Stair he discovered |
-| `p_wren` | 16 — the 14 shared notes, the public notice, and his own draft character |
-| `display` | 14 — the shared notes, and **nothing else** |
-| `anonymous` | 1 — the notice nailed to the tide wall |
+| `gm` | 1,710 of 1,711 — everything except the private journal, which is private even from the GM (ADR-0048) |
+| `p_ilva` | 1,707 — the 17 campaign notes she may see, plus the 1,690-note public corpus |
+| `p_orson` | 1,707 — the 17 campaign notes he may see, plus the 1,690-note public corpus |
+| `p_wren` | 1,706 — the 16 campaign notes he may see, plus the 1,690-note public corpus |
+| `display` | 20 — the shared notes, and **nothing else** |
+| `anonymous` | 1,691 — the 1,690-note public corpus, plus the notice nailed to the tide wall |
 
-The 14 shared notes are: `Saltmere` (the `Home.md` dashboard),
-`The Salt Debt`, `The Drowned Quarter`, `The Brinebacks`,
-`The Tideglass`, `Pay the Tide`, `The Old Salt Road`,
-`Session 01 - The Cormorant Wreck`, `The Night of the Cormorant`,
-`Hessa Cray`, `Bel Orrery`, `Ilva Sarn`, `Orson Pike`, `Saltmere Faces`.
+The 20 names a member sees in common are the 14 shared campaign notes
+plus the 6 compendium names the party's sheets lean on — `Rogue`,
+`Human`, `Criminal`, `Detect Magic`, `Alert`, `Guard` — which reach
+members through the public corpus. The shared display itself shows the
+14 campaign notes and nothing else.
 
 Three of these are the interesting ones:
 

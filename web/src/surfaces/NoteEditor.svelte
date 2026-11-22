@@ -210,7 +210,7 @@
   <section class="pane pane--source">
     <header class="pane__head">
       <div class="pane__title-group">
-        <button class="btn btn--sm" onclick={() => appState.go("wiki", "viewer")} title="Back to viewer" aria-label="Back to viewer">
+        <button class="btn btn--sm" onclick={() => appState.go("wiki", appState.previousWikiView ?? "viewer")} title={`Back to ${appState.previousWikiView ?? "viewer"}`} aria-label="Back to previous view">
           <Icon name="chevron-left" size={13} /> Back
         </button>
         <h2 class="pane__title"><Icon name="file" size={14} /> Source</h2>

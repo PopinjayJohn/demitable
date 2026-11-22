@@ -505,24 +505,23 @@ func (v *Vault) ListPage(p Principal, q Query) ([]Note, string, error) {
 		// production). Keeps the old in-memory path working.
 		return v.listInMemory(p, q), "", nil
 	}
-	// Compute the visible set for non-GM principals.
-	var allowed []string
-	if p.IsGM() {
-		allowed = nil
-	} else {
-		allowed = []string{}
-		v.mu.RLock()
-		for _, uid := range v.Order {
-			n := v.Notes[uid]
-			if n == nil {
-				continue
-			}
-			if Visible(p, *n) {
-				allowed = append(allowed, uid)
-			}
+	// Compute the visible set for every caller, GM included.
+	// `visibility: private` belongs to its player and nobody else, not
+	// even the GM (ADR-0048), so an unrestricted GM path would leak a
+	// private note into list views that the single-note endpoint 404s.
+	// ListPage must agree with Visible on every path.
+	allowed := []string{}
+	v.mu.RLock()
+	for _, uid := range v.Order {
+		n := v.Notes[uid]
+		if n == nil {
+			continue
 		}
-		v.mu.RUnlock()
+		if Visible(p, *n) {
+			allowed = append(allowed, uid)
+		}
 	}
+	v.mu.RUnlock()
 
 	// Build the query string from the structured Query fields when no
 	// explicit filter string was given.

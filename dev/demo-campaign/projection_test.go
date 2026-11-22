@@ -103,13 +103,23 @@ func loadVault(t *testing.T) *index {
 			ix.byUID[n.uid] = n
 		}
 		stem := strings.TrimSuffix(filepath.Base(n.rel), ".md")
+		isMirror := strings.HasPrefix(n.rel, "compendium/") || strings.HasPrefix(n.rel, "rules/")
 		for _, k := range []string{stem, n.name} {
 			if k == "" {
 				continue
 			}
 			lower := strings.ToLower(k)
 			if other, dup := ix.byKey[lower]; dup && other != n {
-				t.Errorf("two notes answer to %q", k)
+				// Mirror notes may share a name: the compendium
+				// legitimately contains e.g. both a Shield spell and
+				// a Shield item, and the app's literal index is
+				// set-based. A campaign note must never share a
+				// key with anything, or a campaign link could
+				// resolve to the wrong note.
+				otherMirror := strings.HasPrefix(other.rel, "compendium/") || strings.HasPrefix(other.rel, "rules/")
+				if !(isMirror && otherMirror) {
+					t.Errorf("campaign key %q answered by both %s and %s", k, other.rel, n.rel)
+				}
 			}
 			ix.byKey[lower] = n
 		}
@@ -514,7 +524,8 @@ func plain(s string) string {
 // ---------------------------------------------------------------------------
 
 // shared is the set every campaign member sees, with no per-player
-// exceptions. It is what the shared display shows (ADR-0048).
+// exceptions. It is what the shared display shows (ADR-0048). The mirrored
+// SRD corpus is public rather than campaign-scoped, so none of it is here.
 var shared = []string{
 	"Bel Orrery",
 	"Hessa Cray",
@@ -530,15 +541,27 @@ var shared = []string{
 	"The Old Salt Road",
 	"The Salt Debt",
 	"The Tideglass",
-	"Alert",
-	"Criminal",
-	"Detect Magic",
-	"Human",
-	"Rogue",
 }
 
-// expected is the exact set of note names each principal may see, under the
-// proposed schema.
+// publicNames returns the sorted names of notes that belong to no campaign
+// and are public: the mirrored SRD corpus plus the tide-wall notice. Every
+// member principal and every anonymous caller sees all of them; the shared
+// display sees none of them (ADR-0048).
+func (ix *index) publicNames() []string {
+	var out []string
+	for _, n := range ix.notes {
+		if n.vis == "public" && n.campaignRef == "" {
+			out = append(out, n.name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// expected is the exact set of campaign-note names each principal may see,
+// under the proposed schema. The test appends publicNames to every want
+// except the display's: the corpus is public to every caller but the shared
+// screen.
 var expected = map[string][]string{
 	// The GM sees everything except a player's private journal, which is
 	// private even from the GM (ADR-0048).
@@ -556,45 +579,36 @@ var expected = map[string][]string{
 		"Session 01 - The Cormorant Wreck",
 		"The Bond of Salt",
 		"The Brinebacks",
-		"The Causeway Notice",
 		"The Drowned Quarter",
 		"The Night of the Cormorant",
 		"The Old Salt Road",
 		"The Salt Debt",
 		"The Tideglass",
 		"Wren Lock",
-		"Alert",
-		"Criminal",
-		"Detect Magic",
-		"Human",
-		"Rogue",
 	},
 	// Ilva owns the journal and the bond, and has discovered the Drowned
 	// Quarter. She has not discovered the Cormorant Stair.
 	"p_ilva": append(append([]string{}, shared...),
 		"Ilva - Salt and Iron",
 		"The Bond of Salt",
-		"The Causeway Notice",
 	),
 	// Orson is granted the bond and has discovered the Cormorant Stair.
 	// He cannot see Ilva's journal, and he cannot see Wren's draft.
 	"p_orson": append(append([]string{}, shared...),
 		"Cormorant Stair",
 		"The Bond of Salt",
-		"The Causeway Notice",
 	),
 	// Wren is a member with a character in draft. The draft is invisible
 	// to the party: the workflow gate is a grant-suppressing deny.
 	"p_wren": append(append([]string{}, shared...),
-		"The Causeway Notice",
 		"Wren Lock",
 	),
 	// The display is a principal, and it sees party-visible content only.
 	// It is not the union of what the members can see.
 	"display": shared,
-	// An anonymous caller sees `public` notes. There is one: the notice
-	// nailed to the tide wall.
-	"anonymous": {"The Causeway Notice"},
+	// An anonymous caller sees `public` notes with no campaign: the
+	// mirrored corpus plus the notice nailed to the tide wall.
+	"anonymous": {},
 }
 
 // ---------------------------------------------------------------------------
@@ -638,12 +652,12 @@ func TestEveryNoteParsesCleanly(t *testing.T) {
 // contain the things it promises to contain.
 func TestTheCampaignIsWhole(t *testing.T) {
 	ix := loadVault(t)
-	if len(ix.notes) != 26 {
-		t.Errorf("expected 26 notes, got %d", len(ix.notes))
+	if len(ix.notes) != 1711 {
+		t.Errorf("expected 1711 notes, got %d", len(ix.notes))
 	}
 	want := map[string]int{
 		"campaign":  1,
-		"content":   5,
+		"content":   1690,
 		"character": 6,
 		"encounter": 1,
 		"event":     1,
@@ -689,8 +703,15 @@ func TestNoDanglingLinks(t *testing.T) {
 // a player.
 func TestProjectionBothDirections(t *testing.T) {
 	ix := loadVault(t)
+	public := ix.publicNames()
 	for _, p := range everyPrincipal {
-		want := slices.Clone(expected[p.key()])
+		base := expected[p.key()]
+		var want []string
+		if p == displayPrincipal {
+			want = slices.Clone(base)
+		} else {
+			want = append(slices.Clone(base), public...)
+		}
 		slices.Sort(want)
 		got := names(ix.view(p, proposed))
 		if !slices.Equal(got, want) {
@@ -933,9 +954,9 @@ func TestTheCampaignNoteDefinesTheParty(t *testing.T) {
 		}
 	}
 	// Every note in the campaign names the campaign, so `party` means the
-	// same thing everywhere -- except the one public document, which
-	// belongs to no campaign and says so by being public (ADR-0033's
-	// rule 6).
+	// same thing everywhere -- except public documents with no campaign,
+	// which belong to no campaign and say so by being public (ADR-0033's
+	// rule 6): the tide-wall notice and the mirrored SRD corpus.
 	for _, n := range ix.notes {
 		if n.campaignRef == "" {
 			if n.vis != "public" {

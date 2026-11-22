@@ -1755,6 +1755,9 @@ func mux() http.Handler {
 		if f, err := sub.Open("index.html"); err == nil {
 			f.Close()
 			m.Handle("/", http.FileServer(http.FS(sub)))
+			// Client-side routes (history API): the shell owns them,
+			// so a reload or deep link lands on the app, not a 404.
+			server.RegisterSPA(m, sub)
 		} else {
 			registerFallback(m)
 		}

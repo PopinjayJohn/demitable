@@ -45,48 +45,43 @@ var demoExpected = map[string][]string{
 		"Bel Orrery", "Cormorant Stair", "Corvin Sallow", "GM Only - The Reeve Collects",
 		"Hessa Cray", "Ilva Sarn", "Orson Pike", "Pay the Tide", "Saltmere",
 		"Saltmere Faces", "Session 01 - The Cormorant Wreck", "The Bond of Salt",
-		"The Brinebacks", "The Causeway Notice", "The Drowned Quarter",
+		"The Brinebacks", "The Drowned Quarter",
 		"The Night of the Cormorant", "The Old Salt Road", "The Salt Debt",
-		"The Tideglass", "Wren Lock", "Alert", "Criminal", "Detect Magic",
-		"Human", "Rogue",
+		"The Tideglass", "Wren Lock",
 	},
 	"p_ilva": {
 		"Bel Orrery", "Hessa Cray", "Ilva Sarn", "Ilva - Salt and Iron",
 		"Orson Pike", "Pay the Tide", "Saltmere", "Saltmere Faces",
 		"Session 01 - The Cormorant Wreck", "The Bond of Salt", "The Brinebacks",
-		"The Causeway Notice", "The Drowned Quarter", "The Night of the Cormorant",
-		"The Old Salt Road", "The Salt Debt", "The Tideglass", "Alert",
-		"Criminal", "Detect Magic", "Human", "Rogue",
+		"The Drowned Quarter", "The Night of the Cormorant",
+		"The Old Salt Road", "The Salt Debt", "The Tideglass",
 	},
 	"p_orson": {
 		"Bel Orrery", "Cormorant Stair", "Hessa Cray", "Ilva Sarn", "Orson Pike",
 		"Pay the Tide", "Saltmere", "Saltmere Faces", "Session 01 - The Cormorant Wreck",
-		"The Bond of Salt", "The Brinebacks", "The Causeway Notice", "The Drowned Quarter",
+		"The Bond of Salt", "The Brinebacks", "The Drowned Quarter",
 		"The Night of the Cormorant", "The Old Salt Road", "The Salt Debt", "The Tideglass",
-		"Alert", "Criminal", "Detect Magic", "Human", "Rogue",
 	},
 	"p_wren": {
 		"Bel Orrery", "Hessa Cray", "Ilva Sarn", "Orson Pike", "Pay the Tide",
 		"Saltmere", "Saltmere Faces", "Session 01 - The Cormorant Wreck", "The Brinebacks",
-		"The Causeway Notice", "The Drowned Quarter", "The Night of the Cormorant",
-		"The Old Salt Road", "The Salt Debt", "The Tideglass", "Wren Lock", "Alert",
-		"Criminal", "Detect Magic", "Human", "Rogue",
+		"The Drowned Quarter", "The Night of the Cormorant",
+		"The Old Salt Road", "The Salt Debt", "The Tideglass", "Wren Lock",
 	},
 	"display": {
 		"Bel Orrery", "Hessa Cray", "Ilva Sarn", "Orson Pike", "Pay the Tide",
 		"Saltmere", "Saltmere Faces", "Session 01 - The Cormorant Wreck",
 		"The Brinebacks", "The Drowned Quarter", "The Night of the Cormorant",
-		"The Old Salt Road", "The Salt Debt", "The Tideglass", "Alert",
-		"Criminal", "Detect Magic", "Human", "Rogue",
+		"The Old Salt Road", "The Salt Debt", "The Tideglass",
 	},
-	"anonymous": {"The Causeway Notice"},
+	"anonymous": {},
 }
 
 func TestM5DemoProjectionBothDirections(t *testing.T) {
 	v := loadDemoVault(t)
 	notes := v.AllNotes()
-	if len(notes) != 26 {
-		t.Fatalf("expected 26 notes, got %d", len(notes))
+	if len(notes) != 1711 {
+		t.Fatalf("expected 1711 notes, got %d", len(notes))
 	}
 	principals := []struct {
 		key  string
@@ -103,6 +98,12 @@ func TestM5DemoProjectionBothDirections(t *testing.T) {
 	if len(principals) != 6 {
 		t.Fatal("expected 6 principals")
 	}
+	var public []string
+	for _, n := range notes {
+		if n.Visibility == "public" && n.Campaign == "" {
+			public = append(public, n.Name)
+		}
+	}
 	for _, pc := range principals {
 		p := demoPrincipal(v, pc.kind, pc.id)
 		var got []string
@@ -112,7 +113,12 @@ func TestM5DemoProjectionBothDirections(t *testing.T) {
 			}
 		}
 		slices.Sort(got)
-		want := slices.Clone(demoExpected[pc.key])
+		var want []string
+		if pc.key == "display" {
+			want = slices.Clone(demoExpected[pc.key])
+		} else {
+			want = append(slices.Clone(demoExpected[pc.key]), public...)
+		}
 		slices.Sort(want)
 		if !slices.Equal(got, want) {
 			t.Errorf("%s:\n got %v\nwant %v", pc.key, got, want)

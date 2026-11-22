@@ -7,7 +7,7 @@
   import { getToken, getPrincipal, gmLogin, loginPlayer, joinCampaign, logout } from "./lib/auth";
   import { WSClient, type WSClient as WSClientType } from "./lib/ws";
   import { vaultStore } from "./lib/vaultstore.svelte";
-  import { appState, applyThemeProof, type Group, type Proof } from "./lib/appstate.svelte";
+  import { appState, applyThemeProof, applyRoute, replaceRoute, type Group, type Proof } from "./lib/appstate.svelte";
   import Icon from "./components/Icon.svelte";
   import { displayName } from "./lib/display";
   import Sidebar from "./components/Sidebar.svelte";
@@ -216,6 +216,18 @@
       void vaultStore.load();
       void doSearch();
     }
+    // Browser back/forward restores the URL's page.
+    const onPopState = () => applyRoute(location.pathname, location.search);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  });
+  // Note selection within a view replaces the URL instead of pushing,
+  // so browsing notes keeps a shareable link without flooding history.
+  $effect(() => {
+    void appState.group;
+    void appState.wikiView;
+    void appState.selectedUid;
+    replaceRoute();
   });
   $effect(() => { applyThemeProof(); void appState.theme; void appState.proof; });
   const displayCampaign = $derived(

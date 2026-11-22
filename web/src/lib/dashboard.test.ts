@@ -71,4 +71,22 @@ describe("dashboard", () => {
   it("budget constant is positive", () => {
     expect(DASHBOARD_BUDGET_MS).toBeGreaterThan(0);
   });
+
+  it("attention excludes public notes with no campaign", async () => {
+    const notes = [
+      { uid: "a", name: "Public ref", type: "content", campaign: "", workflow: "active", effective_visibility: "public" },
+      { uid: "b", name: "Stray draft", type: "content", campaign: "", workflow: "draft", effective_visibility: "party" },
+      { uid: "c", name: "Orphan", type: "note", campaign: "", workflow: "active", effective_visibility: "party" },
+      { uid: "d", name: "Fine", type: "note", campaign: "stormdark", workflow: "active", effective_visibility: "party" },
+    ];
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ items: notes, count: notes.length }),
+    })) as unknown as typeof fetch;
+    const data = await loadDashboard(fetchMock, DASHBOARD_BUDGET_MS);
+    const names = data.attention.map((n: any) => n.name).sort();
+    // The public reference note belongs to no campaign by design and is
+    // not attention-worthy; the draft and the orphan are.
+    expect(names).toEqual(["Orphan", "Stray draft"]);
+  });
 });

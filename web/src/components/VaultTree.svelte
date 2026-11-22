@@ -1,7 +1,7 @@
 <script lang="ts">
   // Collapsible vault tree: folders from note paths, notes as leaves.
-  // Clicking a note opens it in the wiki browser. Folders remember
-  // their collapsed state for the session.
+  // Clicking a note opens it in the wiki browser. Folders start
+  // collapsed; the ones the user opens stay open for the session.
   import { appState } from "../lib/appstate.svelte";
   import Icon from "./Icon.svelte";
   import type { NoteSummary } from "../lib/api";
@@ -37,13 +37,15 @@
   }
 
   const tree = $derived(buildTree(notes));
-  let collapsed = $state<Set<string>>(new Set());
+  // Folders start collapsed; the set holds the folders the user has
+  // explicitly expanded, remembered for the session.
+  let expanded = $state<Set<string>>(new Set());
 
   function toggle(path: string) {
-    const next = new Set(collapsed);
+    const next = new Set(expanded);
     if (next.has(path)) next.delete(path);
     else next.add(path);
-    collapsed = next;
+    expanded = next;
   }
 
   function openNote(uid: string) {
@@ -53,7 +55,7 @@
 </script>
 
 {#snippet folder(node: TreeNode, depth: number)}
-  {@const isCollapsed = collapsed.has(node.path)}
+  {@const isCollapsed = !expanded.has(node.path)}
   <li>
     <button class="fold" style={`padding-inline-start: calc(var(--space-2) + ${depth} * 0.9rem)`} onclick={() => toggle(node.path)} aria-expanded={!isCollapsed}>
       <Icon name={isCollapsed ? "chevron-right" : "chevron-down"} size={13} />
