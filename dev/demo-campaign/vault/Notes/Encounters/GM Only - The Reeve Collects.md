@@ -49,3 +49,11 @@ who is never in Saltmere.
 
 If the party have already dealt with the reeve, the second half of the
 campaign changes shape. See [[Corvin Sallow]].
+
+## Running it
+
+The reeve's two men use the [[Guard]] block: two City Watch turnouts
+in wet cloaks, AC 16, 11 hit points each, spears they would rather
+not use. They are polite, they are out of their depth, and they have
+orders. If steel clears a sheath, run them as written and let the
+dice decide how the debt changes hands.
