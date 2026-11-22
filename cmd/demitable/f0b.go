@@ -110,6 +110,40 @@ func assetVisible(vlt *vault.Vault, prin vault.Principal, assetPath string) bool
 				return true
 			}
 		}
+		// Frontmatter asset references: ADR-0026's schema puts the map (and
+		// portrait) in frontmatter ("map: Assets/Maps/x.png"), and its rule
+		// says that reference makes the asset visible too. These two fields
+		// inherit the note's visibility (ADR-0050 reserves nothing else),
+		// and this loop already established the note itself is visible —
+		// so the decoded value is the projected value for this caller. A
+		// gm-scoped map field would need its own decision; none exists.
+		for _, key := range []string{"map", "portrait"} {
+			v, ok := n.Fields[key]
+			if !ok {
+				continue
+			}
+			if fv, ok := v.(frontmatter.Value); ok {
+				v = fmValueToAny(fv)
+			}
+			switch tv := v.(type) {
+			case string:
+				if containsAssetRef(tv, assetPath, base) {
+					return true
+				}
+			case []any:
+				for _, e := range tv {
+					if s, ok := e.(string); ok && containsAssetRef(s, assetPath, base) {
+						return true
+					}
+				}
+			case []string:
+				for _, s := range tv {
+					if containsAssetRef(s, assetPath, base) {
+						return true
+					}
+				}
+			}
+		}
 	}
 	return false
 }

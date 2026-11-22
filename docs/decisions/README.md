@@ -72,6 +72,7 @@ one means writing a new ADR that supersedes it.
 | [0066](0066-campaign-fields-inherit-note-audience.md) | Campaign-declared fields inherit the note's audience (amends ADR-0033) | Accepted |
 | [0067](0067-owner-or-gm-may-change-visibility.md) | Only the GM or the note's owner may change visibility or ownership | Accepted |
 | [0068](0068-battle-map-renderer.md) | The battle map renders with PixiJS; theatre of the mind stays DOM | Accepted |
+| [0069](0069-token-hp-is-live-state.md) | Token hit points are live session state, editable under the move gate | Accepted |
 
 ## The shape of the decisions
 

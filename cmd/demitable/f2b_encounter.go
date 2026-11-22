@@ -27,6 +27,71 @@ type encounterParticipant struct {
 	Side string `json:"side"`
 }
 
+// numVal decodes a JSON number (or Go int family, for tests and
+// frontmatter-derived values) to float64. Anything else is not a
+// number: callers reject it rather than coerce it.
+func numVal(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case float32:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		if err != nil {
+			return 0, false
+		}
+		return f, true
+	}
+	return 0, false
+}
+
+// numEqual reports whether two HP values are the same number.
+// Absent (nil) is not 0: a token with no tracked HP differs from one at 0.
+func numEqual(a, b any) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	fa, oka := numVal(a)
+	fb, okb := numVal(b)
+	return oka && okb && fa == fb
+}
+
+// initTokenHP sets a new token's HP from its linked note's data.hp when
+// the creating principal may see that note (ADR-0069). It never writes
+// back: live HP lives in the session, the maximum stays on the note.
+func initTokenHP(vlt *vault.Vault, prin vault.Principal, tok *encounterToken) {
+	if tok == nil || tok.HP != nil || tok.NoteUID == "" || vlt == nil {
+		return
+	}
+	n := vlt.GetNote(tok.NoteUID)
+	if n == nil || !vault.Visible(prin, *n) {
+		return
+	}
+	raw, ok := n.Fields["data"]
+	if !ok {
+		return
+	}
+	var m map[string]any
+	if fv, ok := raw.(frontmatter.Value); ok {
+		m, _ = fmValueToAny(fv).(map[string]any)
+	} else {
+		m, _ = raw.(map[string]any)
+	}
+	if m == nil {
+		return
+	}
+	if hp, ok := m["hit_points"]; ok {
+		if f, ok := numVal(hp); ok {
+			tok.HP = f
+		}
+	}
+}
+
 type encounterToken struct {
 	ID        string   `json:"id"`
 	UID       string   `json:"uid"`
@@ -36,17 +101,27 @@ type encounterToken struct {
 	VisibleTo []string `json:"visible_to"`
 	X         any      `json:"x"`
 	Y         any      `json:"y"`
+	// HP is the token's live hit points (ADR-0069). Absent means unknown,
+	// not zero: a token whose wounds were never tracked has no HP to show
+	// rather than a false 0. The maximum lives on the linked vault note
+	// (data.hp) and is read client-side from the projection, never stored
+	// here and never written back to the vault.
+	HP any `json:"hp,omitempty"`
 }
 
 type encounterState struct {
-	ID               string                 `json:"id"`
-	UID              string                 `json:"uid"`
-	SessionID        string                 `json:"session_id"`
-	Session          string                 `json:"session"`
-	Name             string                 `json:"name"`
-	System           string                 `json:"system"`
-	Pack             string                 `json:"pack"`
-	Campaign         string                 `json:"campaign"`
+	ID        string `json:"id"`
+	UID       string `json:"uid"`
+	SessionID string `json:"session_id"`
+	Session   string `json:"session"`
+	Name      string `json:"name"`
+	System    string `json:"system"`
+	Pack      string `json:"pack"`
+	Campaign  string `json:"campaign"`
+	// Map is a vault-relative asset path for the battle backdrop
+	// ("Assets/Maps/x.webm"). The asset endpoint enforces visibility, so
+	// a map nobody may see 404s on load rather than leaking.
+	Map              string                 `json:"map,omitempty"`
 	Participants     []encounterParticipant `json:"participants"`
 	Initiative       []string               `json:"initiative"`
 	InitiativeOrder  []string               `json:"initiative_order"`
@@ -554,6 +629,12 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			} else if v, ok := tm["y"].(int); ok {
 				tok.Y = v
 			}
+			// Live hit points ride the token, not the vault note (ADR-0069).
+			// Numbers only; anything else is dropped here and rejected
+			// outright on the move path.
+			if f, ok := numVal(tm["hp"]); ok {
+				tok.HP = f
+			}
 			out = append(out, tok)
 		}
 		return out
@@ -616,12 +697,19 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 		if v, ok := body["campaign"].(string); ok {
 			campaign = v
 		}
+		mapRef := ""
+		if v, ok := body["map"].(string); ok {
+			mapRef = v
+		}
 		uidVal, _ := uid.New()
 		if uidVal == "" {
 			uidVal = fmt.Sprintf("enc-%d", time.Now().UnixNano())
 		}
 		parts := parseParticipants(body)
 		tokens := parseTokens(body)
+		for i := range tokens {
+			initTokenHP(vlt, principal, &tokens[i])
+		}
 		initiative := []string{}
 		if v, ok := body["initiative"]; ok {
 			if arr, ok := v.([]any); ok {
@@ -642,6 +730,7 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			System:       system,
 			Pack:         system,
 			Campaign:     campaign,
+			Map:          mapRef,
 			Participants: parts,
 			Initiative:   initiative,
 			CurrentTurn:  0,
@@ -665,6 +754,9 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			b.WriteString(fmt.Sprintf("name: %s\n", name))
 			b.WriteString(fmt.Sprintf("system: %s\n", system))
 			b.WriteString(fmt.Sprintf("campaign: %q\n", campaign))
+			if mapRef != "" {
+				b.WriteString(fmt.Sprintf("map: %q\n", mapRef))
+			}
 			b.WriteString("visibility: gm\n")
 			if len(parts) > 0 {
 				pb, _ := json.Marshal(parts)
@@ -822,6 +914,9 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 		if v, ok := body["campaign"].(string); ok {
 			st.Campaign = v
 		}
+		if v, ok := body["map"].(string); ok {
+			st.Map = v
+		}
 		if p := parseParticipants(body); len(p) > 0 {
 			st.Participants = p
 		}
@@ -871,12 +966,15 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 						writeErr(w, "forbidden", "structural change not allowed", http.StatusForbidden)
 						return
 					}
-					// ownership + turn check for position changes.
-					// Defense-in-depth only (see the move handler): this branch
-					// is unreachable through the current API because seats mint
-					// with an empty Bound and fog denies first. Kept as the
-					// last line of defence if visibility is ever widened.
-					if nt.X != old.X || nt.Y != old.Y {
+					// ownership + turn check for position *or HP* changes. HP is
+					// live session state under the same gate as movement
+					// (ADR-0069): a seat may touch its own token's HP on its
+					// turn, and nothing else's. Defense-in-depth only (see
+					// the move handler): this branch is unreachable through
+					// the current API because seats mint with an empty Bound
+					// and fog denies first. Kept as the last line of defence
+					// if visibility is ever widened.
+					if nt.X != old.X || nt.Y != old.Y || !numEqual(nt.HP, old.HP) {
 						seatChar := principal.Bound
 						if seatChar == "" && sid != "" {
 							if ss, ok, _ := sess.FindSeat(sid, principal.ID); ok {
@@ -902,6 +1000,9 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 						}
 					}
 				}
+			}
+			for i := range newTokens {
+				initTokenHP(vlt, principal, &newTokens[i])
 			}
 			st.Tokens = newTokens
 		}
@@ -1251,6 +1352,19 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			newY = v
 			hasY = true
 		}
+		// Live hit points ride the same intent as movement (ADR-0069):
+		// a number sets them, anything else present is a 400.
+		var newHP float64
+		hasHP := false
+		if v, ok := body["hp"]; ok {
+			f, ok := numVal(v)
+			if !ok {
+				writeErr(w, "invalid", "hp must be a number", http.StatusBadRequest)
+				return
+			}
+			newHP = f
+			hasHP = true
+		}
 		if v, ok := body["position"].(map[string]any); ok {
 			if x, ok := v["x"]; ok {
 				newX = x
@@ -1339,6 +1453,9 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 		}
 		if hasY {
 			st.Tokens[idx].Y = newY
+		}
+		if hasHP {
+			st.Tokens[idx].HP = newHP
 		}
 		// forged note uid validation on moved token's note
 		if st.Tokens[idx].NoteUID != "" && vlt != nil {
@@ -1455,6 +1572,14 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			if v, ok := body["y"].(float64); ok {
 				tok.Y = v
 			}
+			if v, ok := body["hp"]; ok {
+				f, ok := numVal(v)
+				if !ok {
+					writeErr(w, "invalid", "hp must be a number", http.StatusBadRequest)
+					return
+				}
+				tok.HP = f
+			}
 			if v, ok := body["visible_to"].([]any); ok {
 				for _, x := range v {
 					if s, ok := x.(string); ok {
@@ -1463,6 +1588,11 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 				}
 			}
 			toks = append(toks, tok)
+		}
+		// HP initialises from the linked note's data.hp for callers who
+		// may see it (ADR-0069). GM-only path: the creator sees all notes.
+		for i := range toks {
+			initTokenHP(vlt, principal, &toks[i])
 		}
 		// validate note uids
 		for _, t := range toks {

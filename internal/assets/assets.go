@@ -171,6 +171,12 @@ func detectContentType(path string) string {
 		return "image/svg+xml"
 	case ".gif":
 		return "image/gif"
+	case ".mp4":
+		return "video/mp4"
+	case ".webm":
+		return "video/webm"
+	case ".ogv":
+		return "video/ogg"
 	default:
 		return "application/octet-stream"
 	}
