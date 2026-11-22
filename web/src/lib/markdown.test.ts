@@ -76,3 +76,82 @@ describe("renderMarkdown", () => {
     expect(html).toContain("Running it");
   });
 });
+
+describe("renderMarkdown dice", () => {
+  it("turns backticked dice into roll buttons", () => {
+    const html = renderMarkdown("Deal `2d6+3` damage.");
+    expect(html).toContain('data-roll="2d6+3"');
+    expect(html).toContain("dice-roll");
+    expect(html).not.toContain("<code>2d6+3</code>");
+  });
+  it("leaves non-dice code spans alone", () => {
+    for (const span of ["dataview", "yes", "2d", "cargo", "1d", "hello world", "3-dimensional"]) {
+      const html = renderMarkdown(`Run \`${span}\` now.`);
+      expect(html).not.toContain("data-roll");
+      }
+      expect(renderMarkdown("Roll a `d20` to begin.")).toContain('data-roll="d20"');
+  });
+  it("leaves fenced code blocks alone", () => {
+    const html = renderMarkdown("```js\nroll(`2d6`)\n```\n");
+    expect(html).not.toContain("data-roll");
+  });
+  it("turns bare dice in statblocks into roll buttons", () => {
+    const html = renderMarkdown("```ad-statblock\ntitle: Guard\nHit: 5 (1d6 + 1) piercing.\n```\n");
+    expect(html).toContain('data-roll="1d6 + 1"');
+    expect(html).toContain("statblock");
+    expect(html).toContain("statblock__body");
+  });
+  it("renders statblock bodies as structured markdown, not pre text", () => {
+    const html = renderMarkdown("```ad-statblock\ntitle: Guard\n## Actions\n\n***Spear.*** Hit it.\n\n|STR|DEX|\n|:---:|:---:|\n|13 (+1)|12 (+1)|\n```\n");
+    expect(html).toContain("<h2>");
+    expect(html).toContain("<table>");
+    expect(html).toContain("<em><strong>Spear.</strong></em>");
+    expect(html).not.toContain("<pre>");
+  });
+  it("delinks inner statblock paths instead of navigating to 404s", () => {
+    const html = renderMarkdown("```ad-statblock\ntitle: Guard\nGear [shield](compendium/items/shield-xphb.md).\n```\n");
+    expect(html).not.toContain('href="compendium/items/shield-xphb.md"');
+    expect(html).toContain("shield");
+  });
+  it("turns bare dice in plain prose into roll buttons", () => {
+    const html = renderMarkdown("Hit: 4 (1d6 + 1) piercing damage.");
+    expect(html).toContain('data-roll="1d6 + 1"');
+  });
+  it("leaves multiplier forms alone rather than half-rolling them", () => {
+    const html = renderMarkdown("Travel `6d6 × 10` feet, or march 6d6 × 10 feet.");
+    expect(html).not.toContain("data-roll");
+  });
+  it("marks a backticked signed modifier for per-system resolution", () => {
+    const html = renderMarkdown("Roll initiative `+5`.");
+    expect(html).toContain('data-mod="+5"');
+    expect(html).not.toContain("data-roll");
+    const html2 = renderMarkdown("Takes a `-1` penalty.");
+    expect(html2).toContain('data-mod="-1"');
+  });
+  it("leaves a count-less d20 alone", () => {
+    const html = renderMarkdown("Roll a `d20` and add your modifier.");
+    expect(html).toContain('data-roll="d20"');
+  });
+  it("marks ability modifiers in statblock tables for per-system resolution", () => {
+    const html = renderMarkdown("```ad-statblock\ntitle: Guard\n|STR|DEX|\n|:---:|:---:|\n|13 (+1)|10 (+0)|\n```\n");
+    expect(html).toContain('data-mod="+1"');
+    expect(html).toContain('data-mod="+0"');
+    expect(html).toContain("<td");
+  });
+  it("marks bare signed modifiers in prose for per-system resolution", () => {
+    const html = renderMarkdown("Initiative +5, or take a -2 penalty.");
+    expect(html).toContain('data-mod="+5"');
+    expect(html).toContain('data-mod="-2"');
+    expect(html).not.toContain("data-roll");
+  });
+  it("renders the statblock shell as a div, not preformatted text", () => {
+    const html = renderMarkdown("```ad-statblock\ntitle: Guard\nBody text.\n```\n");
+    expect(html).not.toContain("<pre");
+    expect(html).toContain("statblock__body");
+  });
+  it("keeps the roll expression through sanitisation", () => {
+    const html = renderMarkdown("Take `4d6kh3`.");
+    expect(html).toContain('data-roll="4d6kh3"');
+    expect(html).toContain("dice-roll");
+  });
+});

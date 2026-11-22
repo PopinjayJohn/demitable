@@ -1,6 +1,7 @@
 package pack
 
 import (
+	"encoding/json"
 	"io/fs"
 	"strings"
 	"testing"
@@ -345,6 +346,98 @@ func TestYAML11BooleanWordsAccepted(t *testing.T) {
 		if strings.Contains(err.Error(), "boolean") || strings.Contains(err.Error(), "timestamp") {
 			t.Fatalf("word %q rejected by profile: %v", word, err)
 		}
+	}
+}
+
+func TestDiceModifierNeedsPlaceholder(t *testing.T) {
+	good := `
+id: x
+name: X
+version: 1.0.0
+dice:
+  default: "1d20"
+  modifier: "d20{N}"
+  modifier_advantage: "2d20kh1{N}"
+  modifier_disadvantage: "2d20kl1{N}"
+content:
+  - id: character
+    label: Character
+`
+	p, err := Parse([]byte(good))
+	if err != nil {
+		t.Fatalf("parse with modifier: %v", err)
+	}
+	if err := Validate(p); err != nil {
+		t.Fatalf("Validate with modifier: %v", err)
+	}
+
+	bad := `
+id: x
+name: X
+version: 1.0.0
+dice:
+  default: "1d20"
+  modifier: "d20"
+content:
+  - id: character
+    label: Character
+`
+	if _, err := Parse([]byte(bad)); err == nil {
+		t.Fatal("Parse accepted a modifier without {N}")
+	} else if !strings.Contains(err.Error(), "{N}") {
+		t.Fatalf("bad-modifier error does not name {N}: %v", err)
+	}
+
+	badAdv := `
+id: x
+name: X
+version: 1.0.0
+dice:
+  default: "1d20"
+  modifier: "d20{N}"
+  modifier_advantage: "2d20kh1"
+content:
+  - id: character
+    label: Character
+`
+	if _, err := Parse([]byte(badAdv)); err == nil {
+		t.Fatal("Parse accepted an adv modifier without {N}")
+	}
+}
+
+func TestDnd5eDeclaresModifierRoll(t *testing.T) {
+	sub, err := PacksFS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := fs.ReadFile(sub, "dnd5e.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(p); err != nil {
+		t.Fatalf("dnd5e invalid: %v", err)
+	}
+	if p.Dice == nil || p.Dice.Modifier != "d20{N}" {
+		t.Fatalf("dnd5e dice.modifier = %q, want %q", p.Dice.Modifier, "d20{N}")
+	}
+	if p.Dice.ModifierAdvantage != "2d20kh1{N}" || p.Dice.ModifierDisadvantage != "2d20kl1{N}" {
+		t.Fatalf("dnd5e adv/dis modifiers = %q / %q", p.Dice.ModifierAdvantage, p.Dice.ModifierDisadvantage)
+	}
+	// The web client reads the mapping as lowercase JSON.
+	raw, err := json.Marshal(p.Dice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded["modifier"] != "d20{N}" {
+		t.Fatalf("dnd5e dice JSON modifier = %v, want d20{N}", decoded["modifier"])
 	}
 }
 

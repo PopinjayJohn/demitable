@@ -13,6 +13,7 @@ content:
       - { key: alignment, label: Alignment, type: text }
       - { key: secrets, label: Secrets, type: text, visibility: gm }
       - { key: hit_points, label: Hit Points, type: number, visibility: owner }
+      - { key: attacks, label: Attacks, type: list }
   - id: class
     label: Class
     visibility: party
@@ -173,6 +174,9 @@ formulas:
 dice:
   default: "1d20"
   direction: high
+  modifier: "d20{N}"
+  modifier_advantage: "2d20kh1{N}"
+  modifier_disadvantage: "2d20kl1{N}"
   workflows:
     - key: attack
       label: Attack Roll

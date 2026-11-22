@@ -5,6 +5,10 @@
   // principals entitled to them and render with the hatch affordance.
 
   import { renderMarkdown } from "../lib/markdown";
+  import { rollDice } from "../lib/api";
+  import { expandModifier, modifierTemplateFor } from "../lib/dice";
+  import { vaultStore } from "../lib/vaultstore.svelte";
+  import { appState } from "../lib/appstate.svelte";
   import type { Snippet } from "svelte";
 
   let {
@@ -89,8 +93,53 @@
     return () => ro.disconnect();
   });
 
+  async function rollFromProse(btn: HTMLButtonElement, expr: string, label: string) {
+    if (!expr) return;
+    btn.disabled = true;
+    try {
+      const rec = await rollDice({ expression: expr, shared: true });
+      const total = (rec as any)?.result?.total ?? (rec as any)?.total;
+      btn.textContent = total !== undefined ? `${label} = ${total}` : label;
+      btn.title = `Rolled ${expr}${total !== undefined ? ` for ${total}` : ""} — shared to the table log`;
+      btn.classList.add("dice-rolled");
+      appState.diceLog = [...appState.diceLog, (rec as any)?.roll ?? rec].slice(-20);
+      appState.rollStatus = total !== undefined ? `${label} = ${total}` : "rolled";
+    } catch (e: any) {
+      btn.title = e?.message ?? "roll failed";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // A bare modifier has no expression until the pack says what it
+  // means: D&D reads "+5" as "d20+5", another system reads it
+  // differently, and a pack without a mapping leaves it inert.
+  async function rollModifier(btn: HTMLButtonElement, mod: string) {
+    const system = String((vaultStore.notes.find((n) => String(n.uid) === noteUid) as any)?.system ?? "");
+    if (!system) {
+      btn.title = "No system on this note: the modifier has no roll mapping";
+      return;
+    }
+    const template = await modifierTemplateFor(system);
+    if (!template) {
+      btn.title = `The ${system} pack defines no modifier roll`;
+      return;
+    }
+    await rollFromProse(btn, expandModifier(template, mod), mod);
+  }
+
   function handleClick(ev: MouseEvent) {
     const t = ev.target as HTMLElement;
+    const modBtn = t.closest?.("button.dice-roll[data-mod]") as HTMLButtonElement | null;
+    if (modBtn && !modBtn.disabled) {
+      void rollModifier(modBtn, modBtn.getAttribute("data-mod") ?? "");
+      return;
+    }
+    const diceBtn = t.closest?.("button.dice-roll[data-roll]") as HTMLButtonElement | null;
+    if (diceBtn && !diceBtn.disabled) {
+      void rollFromProse(diceBtn, diceBtn.getAttribute("data-roll") ?? "", diceBtn.getAttribute("data-roll") ?? "");
+      return;
+    }
     const revealBtn = t.closest?.("[data-reveal-block]") as HTMLElement | null;
     if (revealBtn && onReveal) {
       onReveal(revealBtn.getAttribute("data-reveal-block") ?? "");
@@ -141,9 +190,42 @@
   }
   .markdown :global(.callout) { margin-block: var(--space-4); padding: var(--space-3); border: 1px solid var(--border-default); border-inline-start-width: 4px; border-radius: var(--radius-md); background: var(--bg-surface-2); }
   .markdown :global(.callout__label) { display: block; font-size: var(--text-2xs); font-weight: var(--weight-bold); letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-subtle); margin-block-end: var(--space-1); }
-  .markdown :global(.statblock) { margin-block: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface-2); padding: var(--space-3); }
-  .markdown :global(.statblock__head) { font-weight: var(--weight-bold); font-size: var(--text-sm); margin-block-end: var(--space-2); }
-  .markdown :global(.statblock pre) { margin: 0; white-space: pre-wrap; font-size: var(--text-xs); }
+  .markdown :global(.statblock) {
+    margin-block: var(--space-4); padding: var(--space-4) var(--space-5);
+    background: color-mix(in srgb, #f3ead2 68%, var(--bg-surface));
+    border-block-start: 5px solid var(--danger);
+    border-block-end: 5px solid var(--danger);
+    border-radius: var(--radius-sm); box-shadow: var(--shadow-2);
+    overflow-wrap: break-word; min-width: 0;
+  }
+  .markdown :global(.statblock__head) {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.6rem; font-weight: var(--weight-bold); letter-spacing: 0.01em;
+    color: var(--danger); margin: 0 0 var(--space-1);
+    border-block-end: 2px solid var(--danger); padding-block-end: var(--space-1);
+  }
+  .markdown :global(.statblock__body > p:first-child) { margin-block-start: var(--space-2); }
+  .markdown :global(.statblock__body > :last-child) { margin-block-end: 0; }
+  .markdown :global(.statblock__body p) { margin-block: var(--space-2); }
+  .markdown :global(.statblock__body > ul:first-of-type) { border-block-end: 2px solid var(--danger); padding-block-end: var(--space-2); margin-block: var(--space-2); padding-inline-start: var(--space-5); }
+  .markdown :global(.statblock__body ul) { margin-block: var(--space-2); padding-inline-start: var(--space-5); }
+  .markdown :global(.statblock li > strong:first-child) { color: var(--danger); }
+  .markdown :global(.statblock table) { margin-block: var(--space-2); border-collapse: collapse; font-size: var(--text-sm); }
+  .markdown :global(.statblock th) {
+    font-family: Georgia, "Times New Roman", serif; color: var(--danger);
+    border: none; text-align: center; padding: var(--space-1) var(--space-2);
+  }
+  .markdown :global(.statblock td) { border: none; text-align: center; padding: var(--space-1) var(--space-2); }
+  .markdown :global(.statblock h2) {
+    font-family: Georgia, "Times New Roman", serif; font-size: 1.15rem;
+    color: var(--danger); border-block-end: 2px solid var(--danger);
+    padding-block-end: var(--space-1); margin-block: var(--space-3) var(--space-2);
+  }
+  .markdown :global(.statblock h3) {
+    font-family: Georgia, "Times New Roman", serif; color: var(--danger);
+    margin-block: var(--space-3) var(--space-1);
+  }
+  .markdown :global(.statblock .dice-roll) { font-size: 0.8em; }
   .markdown :global(.admonition) { margin-block: var(--space-4); border: 1px solid var(--border-default); border-inline-start-width: 4px; border-radius: var(--radius-md); background: var(--bg-surface-2); padding: var(--space-3); }
   .markdown :global(.admonition__head) { font-weight: var(--weight-bold); font-size: var(--text-sm); margin-block-end: var(--space-2); }
   .markdown :global(.admonition pre) { margin: 0; white-space: pre-wrap; font-size: var(--text-xs); }
@@ -186,4 +268,12 @@
   .markdown :global(.col .statbox) { float: none; width: auto; margin: 0 0 var(--space-4); }
   .markdown :global(.wikilink) { color: var(--accent); text-decoration: underline dotted; }
   .markdown :global(.wikilink.dangling) { color: var(--fg-subtle); text-decoration: underline dotted; cursor: default; }
+  .markdown :global(.dice-roll) {
+    font-family: var(--font-mono); font-size: 0.85em; padding: 0 var(--space-1);
+    border: 1px solid var(--accent-border); border-radius: var(--radius-sm);
+    background: var(--accent-subtle); color: var(--fg-default); cursor: pointer;
+  }
+  .markdown :global(.dice-roll:hover) { background: var(--accent); color: var(--fg-on-accent, #fff); }
+  .markdown :global(.dice-roll:disabled) { opacity: 0.6; cursor: wait; }
+  .markdown :global(.dice-roll.dice-rolled) { border-style: solid; }
 </style>

@@ -31,12 +31,15 @@ const CLASS_ALLOW = [
   "block-ref",
   "statblock",
   "statblock__head",
+  "statblock__body",
   "admonition",
   "admonition__head",
+  "admonition__body",
   "callout__label",
   "secret--revealed",
   "secret-reveal",
   "secret-unreveal",
+  "dice-roll",
 ];
 const CLASS_RE = [/^callout-/, /^admonition-/, /^language-/];
 
@@ -59,7 +62,7 @@ const schema = {
   tagNames: [...(defaultSchema.tagNames ?? []), "button"],
   attributes: {
     ...defaultSchema.attributes,
-    "*": [...(attrs["*"] ?? []), "dataBlockId", "dataUid", "dataRevealBlock", "dataUnrevealBlock"],
+    "*": [...(attrs["*"] ?? []), "dataBlockId", "dataUid", "dataRevealBlock", "dataUnrevealBlock", "dataRoll", "dataMod"],
     a: allowClasses(attrs["a"]),
     blockquote: allowClasses(attrs["blockquote"]),
     button: allowClasses(attrs["button"]),
@@ -234,7 +237,142 @@ function rehypeBlockRefs() {
   };
 }
 
-function rehypeStatblocks() {
+// --- rehype: rollable dice ---------------------------------------------------
+// Backticked code spans whose whole text is a dice expression, backticked
+// bare modifiers (`+5` rolls d20+5), and bare dice expressions in prose
+// and tables, become roll buttons. The server is the roller: clicking
+// POSTs the expression to /api/v1/roll and the result goes to the shared
+// log. Client-side matching is deliberately conservative — a span the
+// engine would reject stays inert text rather than a button that 400s:
+// counts stay under the engine's 1000-die cap, `d20` without a count is
+// left alone, and `6d6 × 10`-style multipliers are never half-rolled.
+
+const DICE_SIDES_NUM = String.raw`(?:\d{1,4})`;
+const DICE_SIDES_ANY = String.raw`(?:\d{1,4}|[A-Za-z_][\w\-.]*|\{[^}]*\})`;
+const DICE_SUFFIX = String.raw`(?:kh\d{1,2}|kl\d{1,2}|(?:>=|<=)\d+)?`;
+// A bare die defaults to one: d20 rolls 1d20 (the engine agrees).
+// Table-named sides ("dataview", "damage" as a word) need an explicit
+// count, so ordinary words never match.
+const DICE_CORE = `(?:\\d{1,3}[dD]${DICE_SIDES_ANY}${DICE_SUFFIX}|[dD]${DICE_SIDES_NUM}${DICE_SUFFIX})`;
+const DICE_TERM = `(?:\\d+|\\{[^}]*\\}|${DICE_CORE})`;
+const DICE_FULL_RE = new RegExp(`^${DICE_CORE}(?:\\s*[+-]\\s*${DICE_TERM})*$`);
+const DICE_BARE_NUM = `(?:(?:\\d{1,3})?[dD]\\d{1,4}${DICE_SUFFIX})`;
+const DICE_BARE_RE = new RegExp(
+  `(?<![\\w{.])${DICE_BARE_NUM}(?:\\s*[+-]\\s*\\d+)*(?![\\w}.])(?!\\s*[×x*]\\s*\\d)`,
+  "g",
+);
+const DICE_SIGNED_RE = /^[+-]\d{1,3}$/;
+
+function diceButton(expr: string, label?: string): any {
+  return {
+    type: "element",
+    tagName: "button",
+    properties: { className: ["dice-roll"], dataRoll: expr, title: `Roll ${expr}` },
+    children: [{ type: "text", value: label ?? expr }],
+  };
+}
+
+// Split one text node around every bare dice match. Returns the
+// replacement nodes, or null when nothing matched.
+function splitDiceText(value: string): any[] | null {
+  DICE_BARE_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  let last = 0;
+  const out: any[] = [];
+  let changed = false;
+  while ((m = DICE_BARE_RE.exec(value)) !== null) {
+    changed = true;
+    if (m.index > last) out.push({ type: "text", value: value.slice(last, m.index) });
+    out.push(diceButton(m[0]));
+    last = m.index + m[0].length;
+  }
+  if (!changed) return null;
+  if (last < value.length) out.push({ type: "text", value: value.slice(last) });
+  return out;
+}
+
+// A bare signed modifier (`+5`, including the U+2212 minus some sources
+// emit). The expression it rolls is per-system ("d20+5" for D&D),
+// resolved at click time from the pack — so the button carries the raw
+// modifier and no expression.
+function diceModButton(mod: string): any {
+  return {
+    type: "element",
+    tagName: "button",
+    properties: { className: ["dice-roll", "dice-mod"], dataMod: mod },
+    children: [{ type: "text", value: mod }],
+  };
+}
+
+const SIGNED_BARE_RE = /(?<![\w\d{.-])([+\-\u2212]\d{1,3})(?![\w\d}.])/g;
+
+function splitSignedText(value: string): any[] | null {
+  SIGNED_BARE_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  let last = 0;
+  const out: any[] = [];
+  let changed = false;
+  while ((m = SIGNED_BARE_RE.exec(value)) !== null) {
+    changed = true;
+    if (m.index > last) out.push({ type: "text", value: value.slice(last, m.index) });
+    out.push(diceModButton(m[1]));
+    last = m.index + m[1].length;
+  }
+  if (!changed) return null;
+  if (last < value.length) out.push({ type: "text", value: value.slice(last) });
+  return out;
+}
+
+function rehypeDice() {
+  return (tree: HastRoot) => {
+    visit(tree, "element", (node: any, index: number | undefined, parent: any) => {
+      if (index === undefined || !parent) return;
+      const el = node as HastElement;
+      // Inline code spans only (fenced blocks stay literal): a whole
+      // dice expression, or a bare signed modifier (resolved per-system
+      // at click time from the pack: `+5` is d20+5 for D&D).
+      if (el.tagName === "code" && (parent as any).tagName !== "pre") {
+        const text = hastText(el).trim();
+        if (text && DICE_FULL_RE.test(text)) {
+          parent.children.splice(index, 1, diceButton(text));
+          return index + 1;
+        }
+        if (text && DICE_SIGNED_RE.test(text)) {
+          parent.children.splice(index, 1, diceModButton(text));
+          return index + 1;
+        }
+        return;
+      }
+      // Bare dice in rendered prose and tables — never inside fenced
+      // code, links, or existing buttons.
+      if (el.tagName === "pre" || el.tagName === "code" || el.tagName === "a" || el.tagName === "button") return;
+      if (!Array.isArray(el.children)) return;
+      const kids = el.children as any[];
+      for (let i = 0; i < kids.length; i++) {
+        const child = kids[i];
+        if (!child || child.type !== "text") continue;
+        // Dice first, then bare signed modifiers on whatever text is
+        // left: a "+5" next to a "2d6" still resolves per-system.
+        const diced = splitDiceText(String(child.value ?? "")) ?? [{ type: "text", value: String(child.value ?? "") }];
+        const out: any[] = [];
+        for (const piece of diced) {
+          if (piece.type !== "text") {
+            out.push(piece);
+            continue;
+          }
+          const mods = splitSignedText(String(piece.value ?? ""));
+          if (mods) out.push(...mods);
+          else out.push(piece);
+        }
+        if (out.length === 1 && out[0] === child) continue;
+        kids.splice(i, 1, ...out);
+        i += out.length - 1;
+      }
+    });
+  };
+}
+
+function rehypeStatblocks(calloutOpts?: { revealed?: string[]; revealButtons?: boolean; unrevealButtons?: boolean }, resolveWiki?: (name: string) => string | null) {
   return (tree: HastRoot) => {
     visit(tree, "element", (node: any, index: number | undefined, parent: any) => {
       if (node.tagName !== "pre" || !parent || index === undefined) return;
@@ -247,24 +385,71 @@ function rehypeStatblocks() {
       if (!stat && !admon) return;
       const text = hastText(code);
       const title = text.match(/^title:\s*(.+)$/m)?.[1]?.trim() ?? (admon ? admon[1] : "Stat block");
-      // The title is chrome, not content: lift it to the head and drop
-      // the raw line so it does not render twice.
-      for (const child of code.children) {
-        if (child.type === "text") {
-          const v = (child as HastText).value.replace(/^title:\s*.+$/m, "").replace(/^\n/, "");
-          if (v !== (child as HastText).value) {
-            (child as HastText).value = v;
-            break;
-          }
+      // The body is markdown, not code: render it into real structure
+      // (headings, lists, tables, trait names) so it can be styled like
+      // a printed statblock. The fantasy-statblocks layout is the model:
+      // a name head, an italic type line, ruled AC/HP groups, an ability
+      // table, and red section heads — all from the note's own prose.
+      const bodySrc = text.replace(/^title:\s*.+$/m, "").replace(/^\n/, "");
+      let bodyKids: any[] = [{ type: "text", value: bodySrc }];
+      try {
+        const innerProc = unified()
+          .use(remarkParse)
+          .use(remarkGfm)
+          .use(remarkWikilinks as any, resolveWiki)
+          .use(remarkRehype)
+          .use(rehypeCallouts as any, calloutOpts)
+          .use(rehypeBlockRefs as any)
+          .use(rehypeDelink as any);
+        const innerRoot = innerProc.runSync(innerProc.parse(bodySrc)) as unknown as HastRoot;
+        if (innerRoot && Array.isArray(innerRoot.children) && innerRoot.children.length) {
+          bodyKids = innerRoot.children as any[];
         }
+      } catch {
+        // Fall through to raw text on any inner failure.
       }
-      (el.properties ??= {} as any).className = [stat ? "statblock" : "admonition", ...(admon ? [`admonition-${admon[1]}`] : [])];
-      el.children.unshift({
+      el.children = [
+        {
+          type: "element",
+          tagName: "div",
+          properties: { className: [stat ? "statblock__head" : "admonition__head"] },
+          children: [{ type: "text", value: title }],
+        } as any,
+        {
+          type: "element",
+          tagName: "div",
+          properties: { className: [stat ? "statblock__body" : "admonition__body"] },
+          children: bodyKids,
+        } as any,
+      ];
+      // A rendered block is a div, not preformatted text: the inner
+      // markdown is real structure, so the pre wrapper (monospace,
+      // preserved whitespace, default margins) must go with it.
+      const block: any = {
         type: "element",
         tagName: "div",
-        properties: { className: [stat ? "statblock__head" : "admonition__head"] },
-        children: [{ type: "text", value: title }],
-      } as any);
+        properties: { className: [stat ? "statblock" : "admonition", ...(admon ? [`admonition-${admon[1]}`] : [])] },
+        children: el.children,
+      };
+      parent.children.splice(index, 1, block);
+      // Ability modifiers in a statblock's ability table roll the
+      // matching check: 13 (+1) rolls d20+1.
+      return index + 1;
+    });
+  };
+}
+
+// Links the note did not write as wikilinks stay inert text: an inner
+// statblock link like `compendium/items/shield-xphb.md` has no resolver
+// and must not become navigation to a 404.
+function rehypeDelink() {
+  return (tree: HastRoot) => {
+    visit(tree, "element", (node: any, index: number | undefined, parent: any) => {
+      if (node.tagName !== "a" || index === undefined || !parent) return;
+      const cls = ((node as HastElement).properties?.className as string[] | undefined) ?? [];
+      if (cls.includes("wikilink")) return;
+      parent.children.splice(index, 1, ...((node as HastElement).children ?? []));
+      return index;
     });
   };
 }
@@ -289,7 +474,8 @@ export function renderMarkdown(src: string, opts: RenderOptions = {}): string {
       .use(remarkRehype)
       .use(rehypeCallouts as any, { revealed: opts.revealed, revealButtons: opts.revealButtons, unrevealButtons: opts.unrevealButtons })
       .use(rehypeBlockRefs as any)
-      .use(rehypeStatblocks as any)
+      .use(rehypeStatblocks as any, { revealed: opts.revealed, revealButtons: opts.revealButtons, unrevealButtons: opts.unrevealButtons }, opts.resolveWiki)
+      .use(rehypeDice as any)
       .use(rehypeSanitize, schema as any)
       .use(rehypeStringify)
       .processSync(body);

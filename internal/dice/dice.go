@@ -647,9 +647,14 @@ func rollDiceGroup(term string, o RollOptions) (groupResult, error) {
 	keepMode, keepN := parseKeep(suffix)
 	explodeCmp, explodeVal, hasExplode := parseExplode(suffix)
 
-	count, err := evalCountToken(countTok, o.Vars)
-	if err != nil {
-		return gr, err
+	// A missing count is the universal shorthand for one die: d20 rolls 1d20.
+	count := 1
+	if countTok != "" {
+		var err error
+		count, err = evalCountToken(countTok, o.Vars)
+		if err != nil {
+			return gr, err
+		}
 	}
 	if count < 0 {
 		return gr, fmt.Errorf("dice: negative count")

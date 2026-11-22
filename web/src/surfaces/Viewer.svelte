@@ -111,6 +111,7 @@
       name={String(charDetail.name ?? selected?.name ?? selected?.uid ?? "")}
       computed={(charDetail.computed ?? {}) as Record<string, unknown>}
       data={(charDetail.data ?? charDetail.fields ?? {}) as Record<string, unknown>}
+      system={String((selected as any)?.system ?? (charDetail as any)?.system ?? "")}
       onOpenSheet={() => { if (selected) { appState.selectedCharacterUid = String(selected.uid); appState.go("creator"); } }}
     />
   {/if}

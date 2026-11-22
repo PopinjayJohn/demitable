@@ -36,6 +36,19 @@ func TestOutcomeKinds(t *testing.T) {
 	}
 }
 
+// A missing count is the universal shorthand for one die: d20 rolls 1d20.
+func TestBareDieDefaultsToOne(t *testing.T) {
+	for _, expr := range []string{"d20", "d20+5", "d6", "d12-1"} {
+		r, err := Roll(expr)
+		if err != nil {
+			t.Fatalf("Roll(%q): %v", expr, err)
+		}
+		if len(r.Faces) == 0 {
+			t.Fatalf("Roll(%q): no faces rolled", expr)
+		}
+	}
+}
+
 func TestCountingModes(t *testing.T) {
 	tbl := &Table{ID: "tagged", Faces: []Face{
 		{ID: "a", Tags: []string{"success"}},

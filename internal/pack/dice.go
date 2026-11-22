@@ -15,6 +15,17 @@ type DiceConfig struct {
 	Workflows        []DiceWorkflow   `yaml:"workflows"`
 	Sets             []DiceSet        `yaml:"sets"`
 	Tables           []DiceTable      `yaml:"tables"`
+	// Modifier maps a bare signed modifier to a roll expression.
+	// D&D reads "+5" as "d20+5"; another system reads it differently,
+	// so the mapping lives in the pack, not the roller. {N} carries the
+	// signed number ("d20{N}"). Packs without one leave bare modifiers
+	// inert: no mapping, no roll.
+	Modifier string `yaml:"modifier,omitempty" json:"modifier,omitempty"`
+	// ModifierAdvantage and ModifierDisadvantage map the same modifier
+	// when rolled with advantage or disadvantage ("2d20kh1{N}"). Absent,
+	// the roller offers no adv/dis buttons for the pack's notes.
+	ModifierAdvantage    string `yaml:"modifier_advantage,omitempty" json:"modifierAdvantage,omitempty"`
+	ModifierDisadvantage string `yaml:"modifier_disadvantage,omitempty" json:"modifierDisadvantage,omitempty"`
 }
 
 // AdvantageConfig describes an advantage/disadvantage roll.

@@ -559,6 +559,28 @@ func (p *Pack) lintDice() []Issue {
 		checkRef(where+".vs", w.Vs)
 		checkRef(where+".onSuccess", w.OnSuccess)
 	}
+	if m := strings.TrimSpace(p.Dice.Modifier); m != "" && !strings.Contains(m, "{N}") {
+		issues = append(issues, Issue{
+			Severity: "error",
+			Kind:     "invariant",
+			Message:  `pack: dice.modifier must contain "{N}" for the signed number, e.g. "d20{N}"`,
+		})
+	}
+	for _, adv := range []struct {
+		where string
+		value string
+	}{
+		{"dice.modifier_advantage", p.Dice.ModifierAdvantage},
+		{"dice.modifier_disadvantage", p.Dice.ModifierDisadvantage},
+	} {
+		if m := strings.TrimSpace(adv.value); m != "" && !strings.Contains(m, "{N}") {
+			issues = append(issues, Issue{
+				Severity: "error",
+				Kind:     "invariant",
+				Message:  fmt.Sprintf("pack: %s must contain \"{N}\" for the signed number", adv.where),
+			})
+		}
+	}
 	return issues
 }
 
