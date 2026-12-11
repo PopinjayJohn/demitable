@@ -7,6 +7,7 @@ kind: pc
 player: p_orson
 workflow: active
 visibility: party
+portrait: "Assets/Portraits/Orson Pike.svg"
 system: example
 data:
   species: human

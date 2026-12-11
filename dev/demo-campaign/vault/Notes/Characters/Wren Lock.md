@@ -7,6 +7,7 @@ kind: pc
 player: p_wren
 workflow: draft
 visibility: party
+portrait: "Assets/Portraits/Wren Lock.svg"
 system: example
 data:
   species: human

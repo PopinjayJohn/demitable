@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="A portrait of Orson Pike">
+  <defs>
+    <style>
+      .bg     { fill: #e6e0d3; }
+      .ring   { fill: none; stroke: #b08d4f; stroke-width: 2; }
+      .figure { fill: #3a434a; }
+      .cloth  { fill: #4c5a68; }
+      .ink    { fill: #2a2723; font-family: Georgia, 'Times New Roman', serif; }
+      .name   { font-size: 13px; letter-spacing: 0.16em; }
+      .role   { font-size: 9px;  letter-spacing: 0.2em; fill: #6d675c; }
+      .brass  { fill: none; stroke: #8a6d2f; stroke-width: 2; }
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="200" height="200"/>
+  <circle class="ring" cx="100" cy="86" r="64"/>
+
+  <!-- shoulders and a surveyor's bad coat -->
+  <path class="figure" d="M32 200 C34 150 58 128 100 128 C142 128 166 150 168 200 Z"/>
+  <path class="cloth" d="M84 130 L100 158 L116 130 L126 134 L100 172 L74 134 Z"/>
+  <!-- head -->
+  <circle cx="100" cy="86" r="30" fill="#c9b9a4"/>
+  <!-- close-cropped hair, going grey at the temples -->
+  <path class="figure" d="M70 82 C70 58 84 50 100 50 C116 50 130 58 130 82 C124 68 114 64 100 64 C86 64 76 68 70 82 Z"/>
+  <!-- spectacles, pushed down the nose -->
+  <circle class="brass" cx="89" cy="88" r="8"/>
+  <circle class="brass" cx="111" cy="88" r="8"/>
+  <path class="brass" d="M97 88 L103 88 M81 86 L74 82 M119 86 L126 82"/>
+  <!-- the Crown compass, hung where it can be checked -->
+  <g transform="translate(146 128)">
+    <circle class="brass" r="14"/>
+    <path d="M0 -10 L3 0 L0 10 L-3 0 Z" fill="#8a6d2f"/>
+    <circle cx="0" cy="0" r="1.6" fill="#8a6d2f"/>
+  </g>
+
+  <text class="ink name" x="100" y="182" text-anchor="middle">ORSON PIKE</text>
+  <text class="role" x="100" y="196" text-anchor="middle">SURVEYOR, THE CROWN</text>
+</svg>

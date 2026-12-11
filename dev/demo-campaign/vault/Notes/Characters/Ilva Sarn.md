@@ -7,6 +7,7 @@ kind: pc
 player: p_ilva
 workflow: active
 visibility: party
+portrait: "Assets/Portraits/Ilva Sarn.svg"
 system: dnd5e
 data:
   species: Human
