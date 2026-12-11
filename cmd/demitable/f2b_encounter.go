@@ -69,7 +69,7 @@ func initTokenHP(vlt *vault.Vault, prin vault.Principal, tok *encounterToken) {
 		return
 	}
 	n := vlt.GetNote(tok.NoteUID)
-	if n == nil || !vault.Visible(prin, *n) {
+	if n == nil || !vlt.Visible(prin, *n) {
 		return
 	}
 	raw, ok := n.Fields["data"]
@@ -259,7 +259,7 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			if n == nil {
 				continue
 			}
-			if !vault.Visible(principal, *n) {
+			if !vlt.Visible(principal, *n) {
 				continue
 			}
 			out = append(out, pp)
@@ -285,7 +285,7 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 		if tok.NoteUID != "" && vlt != nil {
 			n := vlt.GetNote(tok.NoteUID)
 			if n != nil {
-				if !vault.Visible(principal, *n) {
+				if !vlt.Visible(principal, *n) {
 					return false
 				}
 			} else {
@@ -324,7 +324,7 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 					// skip unknown notes (latent fix i)
 					continue
 				}
-				if vault.Visible(principal, *n) {
+				if vlt.Visible(principal, *n) {
 					if !seen[pp.UID] {
 						seen[pp.UID] = true
 						visibleNotes = append(visibleNotes, pp.UID)
@@ -822,7 +822,7 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 		// note visibility check
 		if vlt != nil {
 			if n := vlt.GetNote(eid); n != nil {
-				if !vault.Visible(principal, *n) && !allowedSession(principal, sid) && !principal.IsGM() {
+				if !vlt.Visible(principal, *n) && !allowedSession(principal, sid) && !principal.IsGM() {
 					writeErr(w, "not_found", "no such encounter", http.StatusNotFound)
 					return
 				}

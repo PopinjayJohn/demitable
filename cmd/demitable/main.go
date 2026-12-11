@@ -124,6 +124,9 @@ func run(args []string) error {
 		}
 		vlt = v
 		wtr = vault.NewWatcher(v)
+		// Data-source folders (ADR-0071) are DM configuration, read once
+		// at startup and normalised before use.
+		vlt.DataSources = vault.NormalizeDataSources(loadVaultConfig(cfg.Vault).DataSources)
 	}
 
 	logger := log.With("version", version)
@@ -450,7 +453,7 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 		}
 		out := make([]vault.NoteView, 0, len(notes))
 		for _, n := range notes {
-			out = append(out, vault.Project(principal, n))
+			out = append(out, vlt.Project(principal, n))
 		}
 		// Snippets: when a search filter is present, attach an FTS5
 		// snippet to each result (additive).
@@ -469,6 +472,11 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 			}
 		}
 		resp := map[string]any{"items": out, "count": len(out)}
+		// Data-source folders (ADR-0071) so the client can apply the same
+		// campaign-filter exception the server's audience computation uses.
+		if vlt != nil && len(vlt.DataSources) > 0 {
+			resp["data_sources"] = vlt.DataSources
+		}
 		if nextCursor != "" {
 			resp["next_cursor"] = nextCursor
 			resp["nextCursor"] = nextCursor
@@ -502,14 +510,14 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 		auditNoteRead(cfg, audit, r, n, caller)
 		// Trust boundary: a principal that may not see the note gets 404
 		// with no body, never the raw note. (ADR-0002, ADR-0057.)
-		if !vault.Visible(prin, *n) {
+		if !vlt.Visible(prin, *n) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		content := string(n.Raw)
 		view := n.View(prin.IsGM() || (prin.Kind == "account" && prin.ID != "" && prin.ID == n.Player))
 		if !prin.IsGM() {
-			vw := vault.Project(prin, *n)
+			vw := vlt.Project(prin, *n)
 			view = vw
 			content = vw.Body
 		}
@@ -553,7 +561,7 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 		}
 		principal := principalFromRequest(r, tokenKeyFor(vlt))
 		auditNoteRead(cfg, audit, r, n, principal)
-		if !vault.Visible(principal, *n) {
+		if !vlt.Visible(principal, *n) {
 			http.NotFound(w, r)
 			return
 		}
@@ -680,7 +688,7 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 			return
 		}
 		principal := principalFromRequest(r, tokenKeyFor(vlt))
-		if !vault.Visible(principal, *n) {
+		if !vlt.Visible(principal, *n) {
 			http.NotFound(w, r)
 			return
 		}
@@ -752,7 +760,7 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 			return
 		}
 		principal := principalFromRequest(r, tokenKeyFor(vlt))
-		if !vault.Visible(principal, *n) {
+		if !vlt.Visible(principal, *n) {
 			http.NotFound(w, r)
 			return
 		}
@@ -922,7 +930,7 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 			return
 		}
 		auditNoteRead(cfg, audit, r, n, caller)
-		if !vault.Visible(prin, *n) {
+		if !vlt.Visible(prin, *n) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -966,13 +974,13 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 			return
 		}
 		auditNoteRead(cfg, audit, r, n, caller)
-		if !vault.Visible(prin, *n) {
+		if !vlt.Visible(prin, *n) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		view := n.View(prin.IsGM() || (prin.Kind == "account" && prin.ID != "" && prin.ID == n.Player))
 		if !prin.IsGM() {
-			vw := vault.Project(prin, *n)
+			vw := vlt.Project(prin, *n)
 			view = vw
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -1023,13 +1031,13 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 			return
 		}
 		auditNoteRead(cfg, audit, r, n, caller)
-		if !vault.Visible(prin, *n) {
+		if !vlt.Visible(prin, *n) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		content := string(n.Raw)
 		if !prin.IsGM() {
-			content = vault.Project(prin, *n).Body
+			content = vlt.Project(prin, *n).Body
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"uid": n.UID, "html": renderMarkdown(content)})
@@ -1369,7 +1377,7 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 					continue
 				}
 			}
-			out = append(out, vault.Project(principal, n))
+			out = append(out, vlt.Project(principal, n))
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"items": out, "count": len(out)})
@@ -1513,7 +1521,7 @@ func muxWithVault(vlt *vault.Vault, extras ...any) http.Handler {
 			return
 		}
 		principal := principalFromRequest(r, tokenKeyFor(vlt))
-		if !vault.Visible(principal, *n) {
+		if !vlt.Visible(principal, *n) {
 			http.NotFound(w, r)
 			return
 		}

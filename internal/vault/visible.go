@@ -22,14 +22,77 @@ import (
 // This file is the seam between the vault service and the projection.
 // (See the package-level comment in the original file; M5 owns the model.)
 
-// Visible reports whether the principal may see the note.
-//
-// The model computes an *audience* (ADR-0057): the intersection of every
-// applicable constraint, then widened by the grants permitted to widen it.
-// It is not an ordered rule list. "The first rule that applies wins" is
-// the phrasing ADR-0033 used and ADR-0057 retired, because under it the
-// narrowing rules lost.
+// NormalizeDataSources cleans a vault config data_sources list
+// (ADR-0071): trims spaces and slashes, drops empties, absolute paths
+// and ".."-escaping entries. Matching is case-preserving because vault
+// paths are. A failing entry is dropped, never repaired: a source that
+// does not name a real folder simply matches nothing.
+func NormalizeDataSources(in []string) []string {
+	out := []string{}
+	for _, d := range in {
+		t := strings.TrimSpace(d)
+		// Absolute paths never name a vault folder.
+		if strings.HasPrefix(t, "/") {
+			continue
+		}
+		t = strings.Trim(t, "/")
+		if t == "" {
+			continue
+		}
+		// Reject absolute (Windows drive, UNC) and escaping entries.
+		if len(t) >= 2 && t[1] == ':' {
+			continue
+		}
+		seg := false
+		for _, part := range strings.Split(t, "/") {
+			if part == "" || part == "." || part == ".." {
+				seg = true
+				break
+			}
+		}
+		if seg {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// inDataSources reports whether vault-relative slash path p sits inside
+// one of the source dirs. The boundary is a full segment: "rules"
+// matches "rules/skills.md" and never "ruleset/x.md".
+func inDataSources(p string, sources []string) bool {
+	p = strings.Trim(strings.ReplaceAll(p, "\\", "/"), "/")
+	for _, d := range sources {
+		if d == "" {
+			continue
+		}
+		if p == d || strings.HasPrefix(p, d+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// Visible reports whether the principal may see the note at all, with
+// no vault configuration in scope (no data-source exception).
 func Visible(p Principal, n Note) bool {
+	return visibleWith(nil, p, n)
+}
+
+// Visible reports whether the principal may see the note, applying the
+// vault's data-source folders (ADR-0071) on top of the audience model.
+func (v *Vault) Visible(p Principal, n Note) bool {
+	var sources []string
+	if v != nil {
+		sources = v.DataSources
+	}
+	return visibleWith(sources, p, n)
+}
+
+// visibleWith is the audience computation shared by the package-level
+// Visible (empty sources) and (*Vault).Visible.
+func visibleWith(sources []string, p Principal, n Note) bool {
 	// `private` is visible to its player and to nobody else — not even the
 	// GM (ADR-0048, ADR-0057). Checked before the GM shortcut.
 	if n.Visibility == "private" {
@@ -98,6 +161,15 @@ func Visible(p Principal, n Note) bool {
 	membership := false
 	if n.Campaign != "" {
 		membership = contains(p.Campaigns, n.Campaign)
+	} else if len(sources) > 0 && vis == "party" && p.ID != "" && !p.IsDisplay() && inDataSources(n.Path, sources) {
+		// Data-source shelf (ADR-0071): a party note filed under a
+		// configured source folder needs no campaign membership. Any
+		// authenticated identity qualifies — accounts and seats of
+		// every campaign. Anonymous (no ID) stays out, display keeps
+		// its ADR-0048 audience, and the workflow gate and absolute
+		// deny above already returned, so drafts and gm notes cannot
+		// reach this line.
+		membership = true
 	}
 
 	switch vis {
@@ -112,10 +184,10 @@ func Visible(p Principal, n Note) bool {
 		}
 		return true
 	case "party":
-		if n.Campaign != "" {
-			return membership
-		}
-		return false
+		// With a campaign the audience is membership; without one it is
+		// empty — unless a data-source folder supplied it (ADR-0071),
+		// which is the only way membership can be true here.
+		return membership
 	case "owner":
 		if p.ID == "" || p.ID != n.Player {
 			return false
@@ -134,7 +206,8 @@ func Visible(p Principal, n Note) bool {
 	}
 }
 
-// Project builds the view of a note that the principal may see.
+// Project builds the view of a note that the principal may see, with
+// no vault configuration in scope (no data-source exception).
 //
 // The reserved fields carry their own visibility (ADR-0057 A7, extending
 // ADR-0050 D5): `player`, `workflow`'s siblings `player`/`grants`/`revealed`
@@ -144,6 +217,57 @@ func Visible(p Principal, n Note) bool {
 // For a non-GM principal the body is projected: unrevealed secret blocks
 // are stripped server-side and Obsidian comments are removed (ADR-0050 D12).
 func Project(p Principal, n Note) NoteView {
+	return projectWith(nil, p, n)
+}
+
+// Project builds the view of a note that the principal may see, applying
+// the vault's data-source folders (ADR-0071) through the same audience
+// computation Visible uses — one rule, not two.
+func (v *Vault) Project(p Principal, n Note) NoteView {
+	var sources []string
+	if v != nil {
+		sources = v.DataSources
+	}
+	return projectWith(sources, p, n)
+}
+
+// Projector is implemented by note stores that carry their own
+// projection configuration (ADR-0071 data sources). *Vault implements
+// it; narrower store interfaces may not.
+type Projector interface {
+	Project(p Principal, n Note) NoteView
+}
+
+// Visor is implemented by note stores that carry their own audience
+// configuration (ADR-0071 data sources).
+type Visor interface {
+	Visible(p Principal, n Note) bool
+}
+
+// VisibleThrough checks visibility through the store's own audience
+// when it exposes one, and through the sourceless package check
+// otherwise. Same rationale as ProjectThrough.
+func VisibleThrough(v any, p Principal, n Note) bool {
+	if vs, ok := v.(Visor); ok && vs != nil {
+		return vs.Visible(p, n)
+	}
+	return Visible(p, n)
+}
+
+// ProjectThrough renders n for p through the store's own projection
+// when it exposes one, and through the sourceless package projection
+// otherwise. Presentation sites that only hold a narrow store seam
+// must use this (not Project directly): the notes they render already
+// passed Get/List, and the package projection would re-narrow them,
+// withholding bodies the audience computation allows.
+func ProjectThrough(v any, p Principal, n Note) NoteView {
+	if pr, ok := v.(Projector); ok && pr != nil {
+		return pr.Project(p, n)
+	}
+	return Project(p, n)
+}
+
+func projectWith(sources []string, p Principal, n Note) NoteView {
 	v := NoteView{
 		Path:       n.Path,
 		UID:        n.UID,
@@ -187,7 +311,7 @@ func Project(p Principal, n Note) NoteView {
 		v.Discovered = n.Discovered
 	}
 	v.Revealed = n.Revealed
-	if !Visible(p, n) {
+	if !visibleWith(sources, p, n) {
 		v.Body = ""
 	} else if !p.IsGM() {
 		v.Body = projectBody(p, n)
@@ -195,7 +319,7 @@ func Project(p Principal, n Note) NoteView {
 	// Campaign-declared fields are served only to principals that may see
 	// the note (audience = Visible). For a non-visible note Project is not
 	// reached on the HTTP path (404), but keep the guard here too.
-	if Visible(p, n) {
+	if visibleWith(sources, p, n) {
 		applyCampaignFields(&v, n)
 	}
 	return v

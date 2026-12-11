@@ -795,7 +795,7 @@ func sessionHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, au
 		for _, e := range entries {
 			if e.NoteUID != "" {
 				n := vlt.GetNote(e.NoteUID)
-				if n != nil && !vault.Visible(principal, *n) {
+				if n != nil && !vlt.Visible(principal, *n) {
 					continue
 				}
 				if n == nil {
@@ -861,7 +861,7 @@ func sessionHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, au
 		// If referencing a note, the author must be able to see it.
 		if noteUID != "" {
 			n := vlt.GetNote(noteUID)
-			if n != nil && !vault.Visible(principal, *n) {
+			if n != nil && !vlt.Visible(principal, *n) {
 				writeErr(w, "not_found", "no such note", http.StatusNotFound)
 				return
 			}
@@ -978,7 +978,7 @@ func sessionHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, au
 		notes := vlt.List(principal, vault.Query{})
 		out := make([]vault.NoteView, 0, len(notes))
 		for _, n := range notes {
-			out = append(out, vault.Project(principal, n))
+			out = append(out, vlt.Project(principal, n))
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{

@@ -101,6 +101,12 @@ type Vault struct {
 	Literal *LiteralIndex
 	Store   *store.Store
 
+	// DataSources names vault-relative folders whose notes are evaluated
+	// without the campaign-membership requirement (ADR-0071). Set from
+	// vault config after Open; empty means no exception. The slice must
+	// be normalised (see NormalizeDataSources) before use.
+	DataSources []string
+
 	// LastEvent is set by the watcher when a change is processed; used by
 	// tests to measure from the fsnotify event.
 	LastEvent time.Time
@@ -420,7 +426,7 @@ func (v *Vault) Get(p Principal, uid string) (Note, error) {
 	if !ok {
 		return Note{}, fmt.Errorf("no such note: %s: %w", uid, ErrNotFound)
 	}
-	if !Visible(p, *n) {
+	if !v.Visible(p, *n) {
 		return Note{}, fmt.Errorf("no such note: %s: %w", uid, ErrNotFound)
 	}
 	return *n, nil
@@ -470,7 +476,7 @@ func (v *Vault) List(p Principal, q Query) []Note {
 			continue
 		}
 		nn := *n
-		if !Visible(p, nn) {
+		if !v.Visible(p, nn) {
 			continue
 		}
 		if expr != nil {
@@ -517,7 +523,7 @@ func (v *Vault) ListPage(p Principal, q Query) ([]Note, string, error) {
 		if n == nil {
 			continue
 		}
-		if Visible(p, *n) {
+		if v.Visible(p, *n) {
 			allowed = append(allowed, uid)
 		}
 	}
@@ -577,7 +583,7 @@ func (v *Vault) listInMemory(p Principal, q Query) []Note {
 			continue
 		}
 		nn := *n
-		if !Visible(p, nn) {
+		if !v.Visible(p, nn) {
 			continue
 		}
 		if q.Type != "" && nn.Type != q.Type {

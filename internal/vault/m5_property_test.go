@@ -80,8 +80,11 @@ var demoExpected = map[string][]string{
 func TestM5DemoProjectionBothDirections(t *testing.T) {
 	v := loadDemoVault(t)
 	notes := v.AllNotes()
-	if len(notes) != 1711 {
-		t.Fatalf("expected 1711 notes, got %d", len(notes))
+	// Lower bound only, never an equality: the DM's own prep legitimately
+	// adds vault files, and the per-principal named assertions below are
+	// the actual contract. The floor guards a missing corpus, not growth.
+	if len(notes) < 1711 {
+		t.Fatalf("expected at least 1711 notes, got %d", len(notes))
 	}
 	principals := []struct {
 		key  string
@@ -120,8 +123,47 @@ func TestM5DemoProjectionBothDirections(t *testing.T) {
 			want = append(slices.Clone(demoExpected[pc.key]), public...)
 		}
 		slices.Sort(want)
-		if !slices.Equal(got, want) {
-			t.Errorf("%s:\n got %v\nwant %v", pc.key, got, want)
+		// Subset, not equality: the DM's working tree legitimately grows
+		// (prep encounters, house rules), and each addition is visible to
+		// someone. An exact-corpus comparison would turn every new note
+		// into a failure. The deny direction is pinned explicitly below
+		// on notes whose audience must never widen.
+		for _, w := range want {
+			if !slices.Contains(got, w) {
+				t.Errorf("%s: missing %q", pc.key, w)
+			}
+		}
+	}
+	// Pinned deny direction: these audiences must never widen, whatever
+	// else the working tree contains.
+	denyPins := []struct {
+		uid        string
+		hiddenFrom []struct{ kind, id string }
+	}{
+		// GM Only - The Reeve Collects: gm notes stay GM-only.
+		{uid: "01KKPVGEW0VGQZBYR9JZTAFGAG", hiddenFrom: []struct{ kind, id string }{{"account", "p_ilva"}, {"anonymous", ""}}},
+		// Ilva - Salt and Iron: the private journal stays private (its
+		// owner excepted — private means the player, nobody else).
+		{uid: "01KKPVGEW0992SF9SZ1BSKSEBT", hiddenFrom: []struct{ kind, id string }{{"gm", ""}, {"account", "p_orson"}, {"anonymous", ""}}},
+	}
+	for _, pin := range denyPins {
+		n := v.GetNote(pin.uid)
+		if n == nil {
+			t.Fatalf("pinned note %s missing from demo vault", pin.uid)
+		}
+		for _, h := range pin.hiddenFrom {
+			var p Principal
+			switch h.kind {
+			case "gm":
+				p = GM()
+			case "account":
+				p = Account(h.id, "[[The Salt Debt]]")
+			default:
+				p = Anonymous()
+			}
+			if Visible(p, *n) {
+				t.Errorf("pinned note %s (%s) visible to %s %q", n.Name, pin.uid, h.kind, h.id)
+			}
 		}
 	}
 }

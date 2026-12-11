@@ -270,7 +270,7 @@ func (e *ExportPlugin) visibleNotes(p vault.Principal) []vault.Note {
 	notes := e.ctx.Vault.List(p, vault.Query{})
 	out := make([]vault.Note, 0, len(notes))
 	for _, n := range notes {
-		if !vault.Visible(p, n) {
+		if !vault.VisibleThrough(e.ctx.Vault, p, n) {
 			continue
 		}
 		out = append(out, n)

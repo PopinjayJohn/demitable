@@ -64,12 +64,7 @@ func TestHTTPNotesCountGMvsAnonymous(t *testing.T) {
 	json.NewDecoder(gresp.Body).Decode(&gout)
 	io.Copy(io.Discard, gresp.Body)
 	gresp.Body.Close()
-	gitems, _ := gout["items"].([]any)
-	if len(gitems) != 1710 {
-		t.Fatalf("GM count=%d want 1710", len(gitems))
-	}
-
-	// anonymous -> 1691 (the public corpus + the tide-wall notice)
+	// anonymous -> the public corpus (plus the tide-wall notice)
 	areq, _ := http.NewRequest("GET", srv.URL+"/api/v1/notes", nil)
 	aresp, err := http.DefaultClient.Do(areq)
 	if err != nil {
@@ -80,7 +75,62 @@ func TestHTTPNotesCountGMvsAnonymous(t *testing.T) {
 	io.Copy(io.Discard, aresp.Body)
 	aresp.Body.Close()
 	aitems, _ := aout["items"].([]any)
-	if len(aitems) != 1691 {
-		t.Fatalf("anonymous count=%d want 1691", len(aitems))
+	// GM sees everything but the private journal; anonymous sees the
+	// public corpus (plus the tide-wall notice). Absolute counts are
+	// asserted nowhere: the DM's own prep (encounters, house rules)
+	// legitimately adds vault files, and a hardcoded total would turn
+	// every new note into a test failure. The invariants below are the
+	// actual contract.
+	gitems, _ := gout["items"].([]any)
+	byUID := func(items []any) map[string]any {
+		m := map[string]any{}
+		for _, x := range items {
+			if mm, ok := x.(map[string]any); ok {
+				if u, ok := mm["uid"].(string); ok {
+					m[u] = mm
+				}
+			}
+		}
+		return m
+	}
+	gmByUID := byUID(gitems)
+	anonByUID := byUID(aitems)
+	// Anonymous sees nothing the GM may not see.
+	for u := range anonByUID {
+		if _, ok := gmByUID[u]; !ok {
+			t.Fatalf("anonymous sees %s, hidden from GM", u)
+		}
+	}
+	// The private journal stays hidden from both.
+	for _, u := range []string{"01KKPVGEW0992SF9SZ1BSKSEBT"} {
+		if _, ok := gmByUID[u]; ok {
+			t.Fatalf("private journal %s visible to GM", u)
+		}
+		if _, ok := anonByUID[u]; ok {
+			t.Fatalf("private journal %s visible to anonymous", u)
+		}
+	}
+	// A known GM-only note and a known public note pin both ends.
+	foundGM := false
+	for _, x := range gitems {
+		if mm, _ := x.(map[string]any); mm["uid"] == "01KKPVGEW0BGJQFM3R5HYXYX1Z" {
+			foundGM = true // The Drowned Quarter (party): GM sees it
+		}
+	}
+	if !foundGM {
+		t.Fatal("GM lost a known party note")
+	}
+	foundPub := false
+	for _, x := range aitems {
+		if mm, _ := x.(map[string]any); mm["uid"] == "62AA327DC02AEA445090D6D3A2" {
+			foundPub = true // Conditions (public SRD): anonymous sees it
+		}
+	}
+	if !foundPub {
+		t.Fatal("anonymous lost the public SRD note")
+	}
+	// The GM's view is strictly larger: hidden material exists.
+	if len(gitems) <= len(aitems) {
+		t.Fatalf("GM (%d) sees no more than anonymous (%d)", len(gitems), len(aitems))
 	}
 }

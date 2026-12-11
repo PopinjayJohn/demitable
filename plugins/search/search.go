@@ -84,7 +84,7 @@ func (s *searchPlugin) Literal(p vault.Principal, term string) []vault.NoteView 
 		if err != nil {
 			continue
 		}
-		out = append(out, vault.Project(p, n))
+		out = append(out, vault.ProjectThrough(s.ctx.Vault, p, n))
 	}
 	return out
 }
@@ -167,7 +167,7 @@ func (s *searchPlugin) Search(p vault.Principal, query string) []vault.NoteView 
 			continue
 		}
 		seen[uid] = true
-		out = append(out, vault.Project(p, n))
+		out = append(out, vault.ProjectThrough(s.ctx.Vault, p, n))
 	}
 	return out
 }

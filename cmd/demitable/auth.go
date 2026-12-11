@@ -26,6 +26,24 @@ import (
 type vaultConfig struct {
 	GMSecret string `yaml:"gm_secret"`
 	TokenKey string `yaml:"token_key"`
+	// DataSources names vault-relative folders whose notes are evaluated
+	// without the campaign-membership requirement (ADR-0071). The DM
+	// sets this; entries are normalised at load.
+	DataSources []string `yaml:"data_sources"`
+}
+
+// loadVaultConfig reads .demitable/config.yaml without creating it.
+// Missing file or keys yield the zero config; callers normalise.
+func loadVaultConfig(vaultRoot string) vaultConfig {
+	data, err := os.ReadFile(filepath.Join(vaultRoot, ".demitable", "config.yaml"))
+	if err != nil {
+		return vaultConfig{}
+	}
+	var c vaultConfig
+	if err := yaml.Unmarshal(data, &c); err != nil {
+		return vaultConfig{}
+	}
+	return c
 }
 
 // ensureVaultConfig loads or creates .demitable/config.yaml (mode 0600).
@@ -370,7 +388,7 @@ func rotateVaultAuth(vlt *vault.Vault, state *authState) (string, string, error)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", "", err
 	}
-	c := vaultConfig{GMSecret: newGM, TokenKey: newTK}
+	c := vaultConfig{GMSecret: newGM, TokenKey: newTK, DataSources: loadVaultConfig(vlt.Root).DataSources}
 	data, err := yaml.Marshal(c)
 	if err != nil {
 		return "", "", err

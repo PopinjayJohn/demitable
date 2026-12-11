@@ -103,7 +103,7 @@ func (h *wsHub) broadcast(v any) {
 			visible := c.prin.IsGM()
 			if !visible && h.vault != nil {
 				if n := h.vault.GetNote(uid); n != nil {
-					visible = vault.Visible(c.prin, *n)
+					visible = h.vault.Visible(c.prin, *n)
 				}
 			}
 			if !visible {

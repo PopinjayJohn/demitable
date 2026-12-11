@@ -941,7 +941,7 @@ func p3Register(m *http.ServeMux, vlt *vault.Vault, sessStore *session.Store, tk
 				return
 			}
 			principal := principalFromRequest(r, tk)
-			if !vault.Visible(principal, *n) {
+			if !vlt.Visible(principal, *n) {
 				writeErr(w, "not_found", "no such note", http.StatusNotFound)
 				return
 			}

@@ -524,7 +524,7 @@ func (i *Instance) hostVaultRead(ctx context.Context, m api.Module, ptr, size ui
 	if !scopeAllows(sc, n) {
 		return i.writeResult(m, i.fail("forbidden", "scope does not cover this note", map[string]any{"uid": n.UID}))
 	}
-	view := vault.Project(i.principal, n)
+	view := vault.ProjectThrough(i.vault, i.principal, n)
 	b, _ := json.Marshal(view)
 	return i.writeResult(m, Result{OK: true, Data: b})
 }
@@ -593,7 +593,7 @@ func (i *Instance) hostVaultQuery(ctx context.Context, m api.Module, ptr, size u
 		if !scopeAllows(sc, n) {
 			continue
 		}
-		out = append(out, vault.Project(i.principal, n))
+		out = append(out, vault.ProjectThrough(i.vault, i.principal, n))
 	}
 	if out == nil {
 		out = []vault.NoteView{}

@@ -188,7 +188,7 @@ func writebackHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 				if !isGM {
 					if e.UID != "" {
 						n := vlt.GetNote(e.UID)
-						if n == nil || !vault.Visible(principal, *n) {
+						if n == nil || !vlt.Visible(principal, *n) {
 							writeErr(w, "not_found", "no such note", http.StatusNotFound)
 							return
 						}
@@ -199,7 +199,7 @@ func writebackHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 					} else if !strings.HasPrefix(e.Path, "Sessions/") {
 						// world note or unknown -> forbidden
 						if e.Path != "" {
-							if n := vlt.NoteByPath(e.Path); n == nil || !vault.Visible(principal, *n) {
+							if n := vlt.NoteByPath(e.Path); n == nil || !vlt.Visible(principal, *n) {
 								writeErr(w, "not_found", "no such note", http.StatusNotFound)
 								return
 							}

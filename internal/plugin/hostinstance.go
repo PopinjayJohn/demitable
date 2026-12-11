@@ -253,7 +253,7 @@ func (i *hostInstance) vaultRead(args json.RawMessage, grant caps.Grant) Result 
 	if !grant.Scope.AllowsType(n.Type) || !grant.Scope.AllowsUID(n.UID) || !grant.Scope.AllowsPath(n.Path) {
 		return fail(caps.CodeForbidden, "scope does not cover this note", map[string]any{"uid": n.UID, "type": n.Type})
 	}
-	return okJSON(vault.Project(i.Principal, n))
+	return okJSON(vault.ProjectThrough(i.Vault, i.Principal, n))
 }
 
 func (i *hostInstance) vaultQuery(args json.RawMessage, grant caps.Grant) Result {
@@ -269,7 +269,7 @@ func (i *hostInstance) vaultQuery(args json.RawMessage, grant caps.Grant) Result
 		if !grant.Scope.AllowsType(n.Type) || !grant.Scope.AllowsUID(n.UID) || !grant.Scope.AllowsPath(n.Path) {
 			continue
 		}
-		out = append(out, vault.Project(i.Principal, n))
+		out = append(out, vault.ProjectThrough(i.Vault, i.Principal, n))
 	}
 	if out == nil {
 		out = []vault.NoteView{}

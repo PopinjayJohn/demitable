@@ -75,7 +75,7 @@ func (b *browserPlugin) List(p vault.Principal, q vault.Query) []vault.NoteView 
 	notes := b.ctx.Vault.List(p, q)
 	out := make([]vault.NoteView, 0, len(notes))
 	for _, n := range notes {
-		out = append(out, vault.Project(p, n))
+		out = append(out, vault.ProjectThrough(b.ctx.Vault, p, n))
 	}
 	return out
 }
@@ -136,7 +136,7 @@ func (b *browserPlugin) CharacterSheet(p vault.Principal, uid string) (map[strin
 		"type":     n.Type,
 		"fields":   fields,
 		"declared": declared,
-		"view":     vault.Project(p, n),
+		"view":     vault.ProjectThrough(b.ctx.Vault, p, n),
 	}, nil
 }
 

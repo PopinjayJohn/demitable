@@ -83,14 +83,14 @@ func assetVisible(vlt *vault.Vault, prin vault.Principal, assetPath string) bool
 		if n == nil {
 			continue
 		}
-		if !vault.Visible(prin, *n) {
+		if !vlt.Visible(prin, *n) {
 			continue
 		}
 		// Match against the caller's projected view only — never raw bytes.
 		// Secret blocks (and any content withheld from this caller) are
 		// stripped from the projected body, so a reference that lives
 		// inside a GM-only block cannot widen visibility. (ADR-0057)
-		proj := vault.Project(prin, *n)
+		proj := vlt.Project(prin, *n)
 		if containsAssetRef(proj.Body, assetPath, base) {
 			return true
 		}
@@ -302,7 +302,7 @@ func registerF0b(m *http.ServeMux, vlt *vault.Vault, cfg config.Config, audit *l
 		var n *vault.Note
 		if uid != "" {
 			nn := vlt.GetNote(uid)
-			if nn == nil || !vault.Visible(principal, *nn) {
+			if nn == nil || !vlt.Visible(principal, *nn) {
 				writeErr(w, "not_found", "no such note", http.StatusNotFound)
 				return
 			}
@@ -364,7 +364,7 @@ func registerF0b(m *http.ServeMux, vlt *vault.Vault, cfg config.Config, audit *l
 			return
 		}
 		principal := principalFromRequest(r, tokenKeyFor(vlt))
-		if !vault.Visible(principal, *n) {
+		if !vlt.Visible(principal, *n) {
 			writeErr(w, "not_found", "no such note", http.StatusNotFound)
 			return
 		}
@@ -401,7 +401,7 @@ func registerF0b(m *http.ServeMux, vlt *vault.Vault, cfg config.Config, audit *l
 			return
 		}
 		principal := principalFromRequest(r, tokenKeyFor(vlt))
-		if !vault.Visible(principal, *n) {
+		if !vlt.Visible(principal, *n) {
 			writeErr(w, "not_found", "no such note", http.StatusNotFound)
 			return
 		}
@@ -416,7 +416,7 @@ func registerF0b(m *http.ServeMux, vlt *vault.Vault, cfg config.Config, audit *l
 			// may not resolve: a target that is invisible to the caller
 			// stays as its raw (possibly unresolved) form.
 			if nn := findNote(vlt, target, target); nn != nil {
-				if vault.Visible(principal, *nn) {
+				if vlt.Visible(principal, *nn) {
 					resolvedUID = nn.UID
 				} else {
 					resolvedUID = l.Target
@@ -437,7 +437,7 @@ func registerF0b(m *http.ServeMux, vlt *vault.Vault, cfg config.Config, audit *l
 			if other.UID == uid {
 				continue
 			}
-			if !vault.Visible(principal, *other) {
+			if !vlt.Visible(principal, *other) {
 				continue
 			}
 			matched := false
@@ -548,7 +548,7 @@ func registerF0b(m *http.ServeMux, vlt *vault.Vault, cfg config.Config, audit *l
 			return
 		}
 		principal := principalFromRequest(r, tokenKeyFor(vlt))
-		if !vault.Visible(principal, *n) {
+		if !vlt.Visible(principal, *n) {
 			writeErr(w, "not_found", "no such note", http.StatusNotFound)
 			return
 		}
@@ -580,7 +580,7 @@ func registerF0b(m *http.ServeMux, vlt *vault.Vault, cfg config.Config, audit *l
 				return
 			}
 			principal := principalFromRequest(r, tokenKeyFor(vlt))
-			if !vault.Visible(principal, *n) {
+			if !vlt.Visible(principal, *n) {
 				writeErr(w, "not_found", "no such note", http.StatusNotFound)
 				return
 			}
@@ -992,7 +992,7 @@ func registerF0b(m *http.ServeMux, vlt *vault.Vault, cfg config.Config, audit *l
 			Grants:     toStringSliceField(fields, "grants"),
 			Discovered: toStringSliceField(fields, "discovered"),
 		}
-		if !vault.Visible(principal, audienceNote) {
+		if !vlt.Visible(principal, audienceNote) {
 			writeErr(w, "forbidden", "note not visible", http.StatusForbidden)
 			return
 		}
