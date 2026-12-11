@@ -3,8 +3,8 @@ import { buildRoute, encodeNotePath, parseRoute } from "./router";
 
 describe("router", () => {
   it("builds folder URLs for notes (viewer is the default action)", () => {
-    expect(buildRoute("wiki", "viewer", "u1", "Notes/World/X.md")).toBe("/wiki/Notes/World/X.md");
-    expect(buildRoute("wiki", "editor", "u1", "Notes/World/X.md")).toBe("/wiki/Notes/World/X.md?edit");
+    expect(buildRoute("wiki", "viewer", "u1", "Notes/World/X.md")).toBe("/wiki/Notes/World/X");
+    expect(buildRoute("wiki", "editor", "u1", "Notes/World/X.md")).toBe("/wiki/Notes/World/X?edit");
     expect(buildRoute("wiki", "home", null)).toBe("/");
     expect(buildRoute("wiki", "explorer", null)).toBe("/wiki/explorer");
     expect(buildRoute("vtt", "tabletop" as any, null)).toBe("/vtt");
@@ -17,15 +17,17 @@ describe("router", () => {
   });
 
   it("parses folder paths with viewer as the default", () => {
-    expect(parseRoute("/wiki/Notes/World/X.md", "")).toEqual({
-      group: "wiki", view: "viewer", noteUid: null, notePath: "Notes/World/X.md", edit: false,
+    expect(parseRoute("/wiki/Notes/World/X", "")).toEqual({
+      group: "wiki", view: "viewer", noteUid: null, notePath: "Notes/World/X", edit: false,
     });
-    expect(parseRoute("/wiki/Notes/World/X.md", "?edit")).toEqual({
-      group: "wiki", view: "editor", noteUid: null, notePath: "Notes/World/X.md", edit: true,
+    // A stale suffixed bookmark still parses (canonicalised on load).
+    expect(parseRoute("/wiki/Notes/World/X.md", "")?.notePath).toBe("Notes/World/X.md");
+    expect(parseRoute("/wiki/Notes/World/X", "?edit")).toEqual({
+      group: "wiki", view: "editor", noteUid: null, notePath: "Notes/World/X", edit: true,
     });
     // Deep SRD paths survive.
-    expect(parseRoute("/wiki/compendium/bestiary/aberration/aboleth-xmm.md", "")?.notePath)
-      .toBe("compendium/bestiary/aberration/aboleth-xmm.md");
+    expect(parseRoute("/wiki/compendium/bestiary/aberration/aboleth-xmm", "")?.notePath)
+      .toBe("compendium/bestiary/aberration/aboleth-xmm");
   });
 
   it("keeps reserved views and legacy uid links", () => {

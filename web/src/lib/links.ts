@@ -72,11 +72,13 @@ function baseOf(path: string): string {
 /** Note paths as stored (with .md) normalised the same way targets
  * are, so "rules/x" matches "rules/x.md". */
 function normNotePath(p: string): string {
-  return String(p ?? "")
-    .replace(/\\/g, "/")
-    .replace(/^\/+|\/+$/g, "")
-    .replace(/\.markdown$/i, "")
-    .replace(/\.md$/i, "");
+  return stripNoteSuffix(String(p ?? "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""));
+}
+
+/** Strip a note file suffix for display/URL use. Only the trailing
+ * suffix goes: "x.md" -> "x", "x.markdown" -> "x". */
+export function stripNoteSuffix(p: string): string {
+  return String(p ?? "").replace(/\.markdown$/i, "").replace(/\.md$/i, "");
 }
 
 /**

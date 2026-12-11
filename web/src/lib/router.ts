@@ -3,6 +3,7 @@
 // routing — the server serves the shell for these paths (see
 // internal/server spa fallback); anything unknown falls back to home.
 import type { Group, WikiView } from "./appstate.svelte";
+import { stripNoteSuffix } from "./links";
 
 export interface Route {
   group: Group;
@@ -32,7 +33,8 @@ export function buildRoute(group: Group, view: WikiView, noteUid: string | null,
   if (group === "wiki") {
     if (view === "home") return "/";
     if ((view === "viewer" || view === "editor") && (notePath || noteUid)) {
-      if (notePath) return `/wiki/${encodeNotePath(notePath)}${view === "editor" ? "?edit" : ""}`;
+      // Canonical form never carries the file suffix.
+      if (notePath) return `/wiki/${encodeNotePath(stripNoteSuffix(notePath))}${view === "editor" ? "?edit" : ""}`;
       return `/wiki/${view}?note=${encodeURIComponent(noteUid ?? "")}`;
     }
     if (view === "viewer") return "/wiki/viewer";

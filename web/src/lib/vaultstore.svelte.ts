@@ -44,17 +44,22 @@ class VaultStore {
     return p || null;
   }
 
-  /** Uid for a vault-relative path (exact, then case-insensitive), or
-   * null when unknown. Deep links resolve once the notes load. */
+  /** Uid for a vault-relative path, with or without its file suffix
+   * (URLs never carry one). Exact first, then .md/.markdown
+   * completions, each case-insensitively. Null when unknown. */
   uidOf(path: string | null | undefined): string | null {
     if (!path) return null;
     const notes = this.notes;
-    for (const n of notes) {
-      if (String((n as any).path ?? "") === path) return String(n.uid);
+    const cands = [path, `${path}.md`, `${path}.markdown`];
+    for (const c of cands) {
+      for (const n of notes) {
+        if (String((n as any).path ?? "") === c) return String(n.uid);
+      }
     }
-    const lower = path.toLowerCase();
+    const lowers = cands.map((c) => c.toLowerCase());
     for (const n of notes) {
-      if (String((n as any).path ?? "").toLowerCase() === lower) return String(n.uid);
+      const p = String((n as any).path ?? "").toLowerCase();
+      if (lowers.includes(p)) return String(n.uid);
     }
     return null;
   }
