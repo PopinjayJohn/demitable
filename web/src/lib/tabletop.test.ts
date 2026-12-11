@@ -65,6 +65,35 @@ describe("tabletop loader", () => {
   });
 });
 
+describe("encounter picker", () => {
+  it("refuses to load without an encounter instead of fetching a bogus id", async () => {
+    const { loadTabletop } = await import("./tabletop");
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }) as any) as unknown as typeof fetch;
+    await expect(loadTabletop("s1", "", fetchMock)).rejects.toThrow("no encounter selected");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("lists encounters in a session", async () => {
+    const { listEncounters } = await import("./tabletop");
+    const fetchMock = vi.fn(async (url: any) => {
+      expect(String(url)).toBe("/api/v1/sessions/s1/encounters");
+      return { ok: true, json: async () => ({ items: [{ uid: "e1", name: "Gate" }] }) } as any;
+    }) as unknown as typeof fetch;
+    expect(await listEncounters("s1", fetchMock)).toEqual([{ uid: "e1", name: "Gate" }]);
+  });
+
+  it("creates an encounter and surfaces server errors", async () => {
+    const { createEncounter } = await import("./tabletop");
+    const okMock = vi.fn(async (url: any, init: any) => {
+      expect(String(url)).toBe("/api/v1/sessions/s1/encounters");
+      expect(JSON.parse(init.body).name).toBe("Gate");
+      return { ok: true, json: async () => ({ encounter: { uid: "e9", name: "Gate" } }) } as any;
+    }) as unknown as typeof fetch;
+    expect(await createEncounter("s1", { name: "Gate" }, okMock)).toEqual({ uid: "e9", name: "Gate" });
+    const badMock = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ error: { message: "gm required" } }) }) as any) as unknown as typeof fetch;
+    await expect(createEncounter("s1", { name: "Gate" }, badMock)).rejects.toThrow("gm required");
+  });
+});
 describe("battle-map helpers", () => {
   it("snaps to the grid, ignoring degenerate cell sizes", async () => {
     const { snapToGrid } = await import("./tabletop");

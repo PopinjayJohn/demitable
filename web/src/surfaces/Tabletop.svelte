@@ -3,7 +3,7 @@
   // the right rail; session inputs live in the left sidebar. Tokens are
   // intents; the server is authoritative.
   import { onMount } from "svelte";
-  import { loadTabletop, advanceTurn, type TabletopEncounter } from "../lib/tabletop";
+  import { loadTabletop, advanceTurn, listEncounters, createEncounter, type TabletopEncounter } from "../lib/tabletop";
   import { authHeaders } from "../lib/auth";
   import { cuesForMood, selectCue, cueBasename, createPlayback, type Cue } from "../lib/cues";
   import { apiFetch } from "../lib/auth";
@@ -17,6 +17,9 @@
 
   let encounter = $state<TabletopEncounter | null>(null);
   let status = $state<string>("idle");
+  let encounters = $state<any[]>([]);
+  let encStatus = $state<string>("");
+  let newEncName = $state<string>("");
   let cues = $state<Cue[]>([]);
   let currentMood = $state<string>("calm");
   let nowPlaying = $state<string>("");
@@ -29,7 +32,8 @@
   const displayTrack = $derived(selectCue(cues, currentMood) ? cueBasename(selectCue(cues, currentMood)!.src) : "");
 
   async function load() {
-    if (!sid && !eid) { status = "pick a session in the sidebar"; return; }
+    if (!sid) { status = "pick a session in the sidebar"; return; }
+    if (!eid) { status = "pick or create an encounter"; return; }
     status = "loading";
     try {
       const data = await loadTabletop(sid, eid);
@@ -39,6 +43,12 @@
       void loadMoodAndCues();
     } catch (e: any) {
       status = e?.message ?? "load failed";
+      // A stale encounter id (deleted elsewhere) drops back to the picker
+      // instead of 404-looping the board.
+      if (/404/.test(String(e?.message ?? ""))) {
+        encounter = null;
+        appState.encounterId = "";
+      }
     }
     appState.saveStatus = `board: ${status}`;
   }
@@ -63,6 +73,37 @@
     } catch {}
   }
 
+  async function loadEncounters() {
+    encounters = [];
+    if (!sid) return;
+    encStatus = "listing";
+    try {
+      encounters = await listEncounters(sid);
+      encStatus = encounters.length === 0 ? "none yet" : `live: ${encounters.length}`;
+    } catch (e: any) {
+      encStatus = e?.message ?? "list failed";
+    }
+  }
+
+  async function newEncounter() {
+    if (!sid || displayMode) return;
+    encStatus = "creating";
+    try {
+      const enc = await createEncounter(sid, { name: newEncName.trim() || "Encounter" });
+      const id = String(enc.uid ?? enc.id ?? "");
+      newEncName = "";
+      if (id) appState.encounterId = id;
+      await loadEncounters();
+      encStatus = id ? `live: ${id.slice(0, 8)}` : "created";
+    } catch (e: any) {
+      encStatus = e?.message ?? "create failed";
+    }
+  }
+
+  function pickEncounter(id: string) {
+    appState.encounterId = id;
+  }
+
   async function doAdvance() {
     try {
       await advanceTurn(sid, eid);
@@ -76,8 +117,9 @@
     appState.rail = railContent;
     return () => { if (appState.rail === railContent) appState.rail = null; };
   });
-  // Reload when the sidebar session changes.
+  // Reload when the sidebar session changes; refresh the encounter list too.
   $effect(() => { void sid; void eid; void load(); });
+  $effect(() => { void sid; void loadEncounters(); });
 
   onMount(() => {
     import("../components/BattleMap.svelte").then((m) => { BattleMap = m.default; }).catch(() => {});
@@ -141,10 +183,36 @@
       {#if encounter?.round !== undefined}<span class="mono">round {String(encounter.round)}</span>{/if}
     </div>
     <div class="board-wrap">
-      {#if BattleMap}
-        <svelte:component this={BattleMap} sid={sid} eid={eid} displayMode={displayMode} />
+      {#if eid}
+        {#if BattleMap}
+          <svelte:component this={BattleMap} sid={sid} eid={eid} displayMode={displayMode} />
+        {:else}
+          <p class="hint">Loading battle map…</p>
+        {/if}
       {:else}
-        <p class="hint">Loading battle map…</p>
+        <div class="enc-picker" role="region" aria-label="Choose an encounter">
+          <h3>Encounters in this session</h3>
+          {#if !sid}
+            <p class="hint">Start a session first (dice button in the header).</p>
+          {:else}
+            {#if encounters.length === 0}
+              <p class="hint">None yet — name one and create it, then drag characters onto the board.</p>
+            {:else}
+              <ul class="enc-list">
+                {#each encounters as e (String(e.uid ?? e.id))}
+                  <li><button class="btn btn--sm" type="button" onclick={() => pickEncounter(String(e.uid ?? e.id))}>{String(e.name ?? e.uid ?? e.id)}</button></li>
+                {/each}
+              </ul>
+            {/if}
+            {#if !displayMode}
+              <div class="enc-new">
+                <input bind:value={newEncName} placeholder="Encounter name" aria-label="New encounter name" />
+                <button class="btn btn--sm" type="button" onclick={newEncounter}>New encounter</button>
+                {#if encStatus}<span class="mono hint" role="status">{encStatus}</span>{/if}
+              </div>
+            {/if}
+          {/if}
+        </div>
       {/if}
       <p class="hint">Drag a character from the sidebar onto the board. Board polls at ≤1 Hz plus WS refresh.</p>
     </div>
@@ -156,6 +224,11 @@
   .board-bar { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-xs); color: var(--fg-muted); flex-wrap: wrap; }
   .display-badge { color: var(--success); font-weight: var(--weight-semibold); }
   .hint { font-size: var(--text-xs); color: var(--fg-subtle); }
+  .enc-picker { display: flex; flex-direction: column; gap: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: var(--space-3); max-width: 28rem; }
+  .enc-picker h3 { margin: 0; font-size: var(--text-sm); }
+  .enc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  .enc-new { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+  .enc-new input { padding: var(--space-1) var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--fg-default); font-size: var(--text-sm); }
   .rail-block + .rail-block { margin-block-start: var(--space-6); }
   .rail-title { font-size: var(--text-2xs); font-weight: var(--weight-bold); letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-subtle); margin-block-end: var(--space-2); }
   .rail-empty { font-size: var(--text-xs); color: var(--fg-subtle); }

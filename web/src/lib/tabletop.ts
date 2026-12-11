@@ -71,7 +71,7 @@ export async function loadTabletop(
     if (typeof eidOrFetch === "function") f = eidOrFetch as any;
     else if (fetchImpl) f = fetchImpl;
   }
-  if (!eid) eid = "e1";
+  if (!eid) throw new Error("no encounter selected");
   const requests: string[] = [];
   const encUrl = sid
     ? `/api/v1/sessions/${encodeURIComponent(sid)}/encounters/${encodeURIComponent(eid)}`
@@ -204,6 +204,46 @@ export async function advanceTurn(
 export { loadTabletop as loadTable };
 export { loadTabletop as tabletopLoader };
 export { assertZeroVaultReads } from "./dashboard";
+
+/** List encounters in a session (for the encounter picker). */
+export async function listEncounters(
+  sid: string,
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> = fetch,
+): Promise<any[]> {
+  const res = await fetchImpl(`/api/v1/sessions/${encodeURIComponent(sid)}/encounters`, {
+    headers: authHeaders(),
+    credentials: "same-origin",
+  });
+  if (!res.ok) throw new Error(`encounters: ${res.status}`);
+  const j = (await res.json()) as any;
+  if (Array.isArray(j)) return j;
+  return j.items ?? j.encounters ?? [];
+}
+
+/** Create an encounter in a session; resolves to the encounter object. */
+export async function createEncounter(
+  sid: string,
+  input: { name?: string; system?: string; map?: string },
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> = fetch,
+): Promise<any> {
+  const res = await fetchImpl(`/api/v1/sessions/${encodeURIComponent(sid)}/encounters`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    credentials: "same-origin",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    let msg = `${res.status}`;
+    try {
+      const j = await res.json();
+      if (j?.error?.message) msg = j.error.message;
+      else if (j?.message) msg = j.message;
+    } catch {}
+    throw new Error(msg);
+  }
+  const j = (await res.json()) as any;
+  return j.encounter ?? j;
+}
 
 /** Default grid: 32 px squares, 5 feet each. */
 export const DEFAULT_CELL_PX = 32;
