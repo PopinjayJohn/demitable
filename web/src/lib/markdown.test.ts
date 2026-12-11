@@ -50,6 +50,17 @@ describe("renderMarkdown", () => {
     expect(html).toContain("#note:u-ab");
     expect(html).toContain("dangling");
   });
+  it("resolves vault-rooted links without joining the current dir", () => {
+    // Acolyte page shape: [Magic Initiate](compendium/feats/magic-initiate-xphb.md)
+    // from compendium/backgrounds/. Joining would produce garbage.
+    const opts = {
+      currentDir: "compendium/backgrounds",
+      resolveFile: (p: string) => (p.replace(/\.md$/, "") === "compendium/feats/magic-initiate-xphb" ? "u-mi" : null),
+    };
+    const html = renderMarkdown("Feat. [Magic Initiate](compendium/feats/magic-initiate-xphb.md).", opts);
+    expect(html).toContain('data-uid="u-mi"');
+    expect(html).toContain("#note:u-mi");
+  });
   it("leaves external and image links alone", () => {
     const html = renderMarkdown("See [web](https://example.com/x) and ![alt](./img.png).", {
       currentDir: "Notes",

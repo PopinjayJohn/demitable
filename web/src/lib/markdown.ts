@@ -108,7 +108,12 @@ function remarkRelativeLinks(resolveFile?: (relPath: string) => string | null, c
     visit(tree, "link", (node: any) => {
       const url = String(node.url ?? "");
       if (!url || /^(https?:|mailto:|tel:|data:|blob:|#|\/)/i.test(url)) return;
-      const uid = resolveFile(resolveAgainstDir(url, dir));
+      // Only explicitly relative links (./x, ../x) join onto the current
+      // directory. Bare paths (compendium/feats/x) are vault-rooted —
+      // joining those to the current dir produces garbage that matches
+      // nothing (e.g. every link on compendium/backgrounds/*).
+      const joined = /^\.\.?(\/|$)/.test(url) ? resolveAgainstDir(url, dir) : url;
+      const uid = resolveFile(joined);
       const props = (node.data ??= {}).hProperties ??= {};
       if (uid) {
         node.url = `#note:${uid}`;
