@@ -205,12 +205,16 @@ export { loadTabletop as loadTable };
 export { loadTabletop as tabletopLoader };
 export { assertZeroVaultReads } from "./dashboard";
 
-/** List encounters in a session (for the encounter picker). */
+/** List encounters in a session (for the encounter picker). With no sid,
+ * lists the GM prep area instead (ADR-0070; the server keeps it GM-only). */
 export async function listEncounters(
   sid: string,
   fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> = fetch,
 ): Promise<any[]> {
-  const res = await fetchImpl(`/api/v1/sessions/${encodeURIComponent(sid)}/encounters`, {
+  const url = sid
+    ? `/api/v1/sessions/${encodeURIComponent(sid)}/encounters`
+    : `/api/v1/encounters`;
+  const res = await fetchImpl(url, {
     headers: authHeaders(),
     credentials: "same-origin",
   });
@@ -220,13 +224,16 @@ export async function listEncounters(
   return j.items ?? j.encounters ?? [];
 }
 
-/** Create an encounter in a session; resolves to the encounter object. */
+/** Create an encounter (in a session, or sessionless GM prep per ADR-0070). */
 export async function createEncounter(
   sid: string,
   input: { name?: string; system?: string; map?: string },
   fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> = fetch,
 ): Promise<any> {
-  const res = await fetchImpl(`/api/v1/sessions/${encodeURIComponent(sid)}/encounters`, {
+  const url = sid
+    ? `/api/v1/sessions/${encodeURIComponent(sid)}/encounters`
+    : `/api/v1/encounters`;
+  const res = await fetchImpl(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     credentials: "same-origin",

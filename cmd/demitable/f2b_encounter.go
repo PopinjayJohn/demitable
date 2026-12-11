@@ -181,6 +181,17 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 		return false
 	}
 
+	// prepGate enforces the prep-area rule (ADR-0070): outside any
+	// session, every encounter route is GM-only. Session-scoped calls
+	// keep their own gates (fog, ownership, turn legality) untouched.
+	prepGate := func(w http.ResponseWriter, principal vault.Principal, sid string) bool {
+		if sid == "" && !principal.IsGM() {
+			writeErr(w, "forbidden", "gm required", http.StatusForbidden)
+			return false
+		}
+		return true
+	}
+
 	loadState := func(sid, eid string) (*encounterState, bool) {
 		if sess == nil {
 			return nil, false
@@ -676,15 +687,12 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			}
 		}
 		if sid == "" {
-			writeErr(w, "invalid", "session required", http.StatusBadRequest)
-			return
-		}
-		ss, err := sess.GetSession(sid)
-		if err != nil || ss == nil {
+			// Prep encounter (ADR-0070): GM-only by the check above, no
+			// session to validate or close-check. Stored under sid "".
+		} else if ss, err := sess.GetSession(sid); err != nil || ss == nil {
 			writeErr(w, "not_found", "no such session", http.StatusNotFound)
 			return
-		}
-		if ss.Status == session.StatusClosed {
+		} else if ss.Status == session.StatusClosed {
 			writeErr(w, "session_closed", "session is closed", http.StatusConflict)
 			return
 		}
@@ -839,12 +847,16 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			sid = r.URL.Query().Get("session_id")
 		}
 		principal := principalFromRequest(r, tk)
+		// Prep-area rule (ADR-0070): sessionless list is GM-only.
+		if !prepGate(w, principal, sid) {
+			return
+		}
 		if sid != "" && !allowedSession(principal, sid) && !principal.IsGM() {
 			writeErr(w, "unauthorized", "not allowed", http.StatusUnauthorized)
 			return
 		}
 		ids := []string{}
-		if sess != nil && sid != "" {
+		if sess != nil {
 			if l, err := sess.ListEncounters(sid); err == nil {
 				ids = l
 			}
@@ -881,9 +893,10 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 				sid = r.URL.Query().Get("session_id")
 			}
 		}
-		// enforce session scoping explicitly
-		if sid == "" {
-			writeErr(w, "bad_request", "session required", http.StatusBadRequest)
+		// Prep-area rule (ADR-0070): sessionless calls are GM-only, so a
+		// missing sid here always means a GM prepping, never a scoping
+		// hole. The closed-session check below only applies with a sid.
+		if !prepGate(w, principal, sid) {
 			return
 		}
 		if sid != "" {
@@ -1042,10 +1055,7 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			writeErr(w, "forbidden", "gm required", http.StatusForbidden)
 			return
 		}
-		if sid == "" {
-			writeErr(w, "bad_request", "session required", http.StatusBadRequest)
-			return
-		}
+		// Prep encounters (ADR-0070) are GM-only by the check above.
 		if sid != "" {
 			if ss, _ := sess.GetSession(sid); ss != nil && ss.Status == session.StatusClosed {
 				writeErr(w, "session_closed", "session is closed", http.StatusConflict)
@@ -1101,10 +1111,7 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			writeErr(w, "forbidden", "gm required", http.StatusForbidden)
 			return
 		}
-		if sid == "" {
-			writeErr(w, "bad_request", "session required", http.StatusBadRequest)
-			return
-		}
+		// Prep encounters (ADR-0070) are GM-only by the check above.
 		if sid != "" {
 			if ss, _ := sess.GetSession(sid); ss != nil && ss.Status == session.StatusClosed {
 				writeErr(w, "session_closed", "session is closed", http.StatusConflict)
@@ -1158,10 +1165,7 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			writeErr(w, "forbidden", "gm required", http.StatusForbidden)
 			return
 		}
-		if sid == "" {
-			writeErr(w, "bad_request", "session required", http.StatusBadRequest)
-			return
-		}
+		// Prep encounters (ADR-0070) are GM-only by the check above.
 		if sid != "" {
 			if ss, _ := sess.GetSession(sid); ss != nil && ss.Status == session.StatusClosed {
 				writeErr(w, "session_closed", "session is closed", http.StatusConflict)
@@ -1194,10 +1198,7 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			writeErr(w, "forbidden", "gm required", http.StatusForbidden)
 			return
 		}
-		if sid == "" {
-			writeErr(w, "bad_request", "session required", http.StatusBadRequest)
-			return
-		}
+		// Prep encounters (ADR-0070) are GM-only by the check above.
 		if sid != "" {
 			if ss, _ := sess.GetSession(sid); ss != nil && ss.Status == session.StatusClosed {
 				writeErr(w, "session_closed", "session is closed", http.StatusConflict)
@@ -1268,6 +1269,10 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 		}
 		// forged seat check: a body/query seat id must agree with the
 		// authenticated principal (GM may impersonate via ?seat= only).
+		// Prep-area rule (ADR-0070): sessionless calls are GM-only.
+		if !prepGate(w, principal, sid) {
+			return
+		}
 		seatID := ""
 		if v, ok := body["seat"].(string); ok {
 			seatID = v
@@ -1317,10 +1322,8 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 				return
 			}
 		}
-		if sid == "" {
-			writeErr(w, "bad_request", "session required", http.StatusBadRequest)
-			return
-		}
+		// Prep encounters (ADR-0070) skip session scoping: the prepGate
+		// above already restricted sessionless calls to the GM.
 		if sid != "" {
 			if ss, _ := sess.GetSession(sid); ss != nil && ss.Status == session.StatusClosed {
 				writeErr(w, "session_closed", "session is closed", http.StatusConflict)
@@ -1510,10 +1513,11 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 			}
 		}
 		if sid == "" {
-			writeErr(w, "bad_request", "session required", http.StatusBadRequest)
-			return
-		}
-		if ss, _ := sess.GetSession(sid); ss != nil && ss.Status == session.StatusClosed {
+			// Prep encounter (ADR-0070): GM-only, no session to validate.
+			if !prepGate(w, principal, sid) {
+				return
+			}
+		} else if ss, _ := sess.GetSession(sid); ss != nil && ss.Status == session.StatusClosed {
 			writeErr(w, "session_closed", "session is closed", http.StatusConflict)
 			return
 		}
@@ -1629,6 +1633,11 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 	fogHandler := func(w http.ResponseWriter, r *http.Request) {
 		sid, eid := pathSE(r)
 		principal := principalFromRequest(r, tk)
+		// Prep-area rule (ADR-0070): sessionless calls are GM-only,
+		// checked on the authentic principal before any seat override.
+		if !prepGate(w, principal, sid) {
+			return
+		}
 		// seat override from query/body
 		seatID := r.URL.Query().Get("seat")
 		if seatID == "" {

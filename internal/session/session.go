@@ -683,15 +683,26 @@ var _ = json.Marshal
 func (s *Store) CreateEncounter(sessionID, encounterID string, state []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var status string
-	if err := s.db.QueryRow(`SELECT status FROM sessions WHERE id = ?`, sessionID).Scan(&status); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("session: not found: %w", err)
+	// Prep encounters (ADR-0070) are stored under the empty session id;
+	// there is no session row to validate. The encounters table has a
+	// foreign key to sessions, so a sentinel "" row owns them. It is
+	// unreachable through the API: joins address sessions by id ("" never
+	// routes), and the HTTP layer keeps every sessionless encounter route
+	// GM-only — the row widens nothing.
+	if sessionID == "" {
+		now0 := time.Now().UTC().Format(time.RFC3339Nano)
+		_, _ = s.db.Exec(`INSERT OR IGNORE INTO sessions (id, code, campaign, name, status, created_at) VALUES ('', 'prep', '', 'Prep', 'prep', ?)`, now0)
+	} else {
+		var status string
+		if err := s.db.QueryRow(`SELECT status FROM sessions WHERE id = ?`, sessionID).Scan(&status); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("session: not found: %w", err)
+			}
+			return err
 		}
-		return err
-	}
-	if status == StatusClosed {
-		return ErrSessionClosed
+		if status == StatusClosed {
+			return ErrSessionClosed
+		}
 	}
 	if len(state) == 0 {
 		state = []byte("{}")

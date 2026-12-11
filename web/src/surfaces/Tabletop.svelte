@@ -32,7 +32,8 @@
   const displayTrack = $derived(selectCue(cues, currentMood) ? cueBasename(selectCue(cues, currentMood)!.src) : "");
 
   async function load() {
-    if (!sid) { status = "pick a session in the sidebar"; return; }
+    // Prep mode (ADR-0070): the board works without a session; only an
+    // encounter is required. Sessionless routes are GM-only server-side.
     if (!eid) { status = "pick or create an encounter"; return; }
     status = "loading";
     try {
@@ -75,7 +76,6 @@
 
   async function loadEncounters() {
     encounters = [];
-    if (!sid) return;
     encStatus = "listing";
     try {
       encounters = await listEncounters(sid);
@@ -86,7 +86,7 @@
   }
 
   async function newEncounter() {
-    if (!sid || displayMode) return;
+    if (displayMode) return;
     encStatus = "creating";
     try {
       const enc = await createEncounter(sid, { name: newEncName.trim() || "Encounter" });
@@ -191,18 +191,18 @@
         {/if}
       {:else}
         <div class="enc-picker" role="region" aria-label="Choose an encounter">
-          <h3>Encounters in this session</h3>
+          <h3>{sid ? "Encounters in this session" : "Prep encounters (no live session)"}</h3>
           {#if !sid}
-            <p class="hint">Start a session first (dice button in the header).</p>
+            <p class="hint">GM prep area: lay out maps and tokens now, start a session when the table is ready.</p>
+          {/if}
+          {#if encounters.length === 0}
+            <p class="hint">None yet — name one and create it, then drag characters onto the board.</p>
           {:else}
-            {#if encounters.length === 0}
-              <p class="hint">None yet — name one and create it, then drag characters onto the board.</p>
-            {:else}
-              <ul class="enc-list">
-                {#each encounters as e (String(e.uid ?? e.id))}
-                  <li><button class="btn btn--sm" type="button" onclick={() => pickEncounter(String(e.uid ?? e.id))}>{String(e.name ?? e.uid ?? e.id)}</button></li>
-                {/each}
-              </ul>
+            <ul class="enc-list">
+              {#each encounters as e (String(e.uid ?? e.id))}
+                <li><button class="btn btn--sm" type="button" onclick={() => pickEncounter(String(e.uid ?? e.id))}>{String(e.name ?? e.uid ?? e.id)}</button></li>
+              {/each}
+            </ul>
             {/if}
             {#if !displayMode}
               <div class="enc-new">
@@ -211,7 +211,6 @@
                 {#if encStatus}<span class="mono hint" role="status">{encStatus}</span>{/if}
               </div>
             {/if}
-          {/if}
         </div>
       {/if}
       <p class="hint">Drag a character from the sidebar onto the board. Board polls at ≤1 Hz plus WS refresh.</p>

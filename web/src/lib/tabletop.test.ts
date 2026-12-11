@@ -93,6 +93,20 @@ describe("encounter picker", () => {
     const badMock = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ error: { message: "gm required" } }) }) as any) as unknown as typeof fetch;
     await expect(createEncounter("s1", { name: "Gate" }, badMock)).rejects.toThrow("gm required");
   });
+
+  it("lists and creates prep encounters without a session", async () => {
+    const { listEncounters, createEncounter } = await import("./tabletop");
+    const listMock = vi.fn(async (url: any) => {
+      expect(String(url)).toBe("/api/v1/encounters");
+      return { ok: true, json: async () => ({ items: [{ uid: "e1" }] }) } as any;
+    }) as unknown as typeof fetch;
+    expect(await listEncounters("", listMock)).toEqual([{ uid: "e1" }]);
+    const createMock = vi.fn(async (url: any) => {
+      expect(String(url)).toBe("/api/v1/encounters");
+      return { ok: true, json: async () => ({ encounter: { uid: "e0" } }) } as any;
+    }) as unknown as typeof fetch;
+    expect(await createEncounter("", { name: "Prep" }, createMock)).toEqual({ uid: "e0" });
+  });
 });
 describe("battle-map helpers", () => {
   it("snaps to the grid, ignoring degenerate cell sizes", async () => {
