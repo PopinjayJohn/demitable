@@ -34,6 +34,31 @@ class VaultStore {
     return this.notes.filter((n) => String((n as any).type ?? "") === "character");
   }
 
+  /** Vault-relative path for a uid, or null when unknown (notes still
+   * loading, or the note is gone). URL building falls back to the uid
+   * form until the path is known. */
+  pathOf(uid: string | null | undefined): string | null {
+    if (!uid) return null;
+    const n = this.notes.find((x) => String(x.uid) === String(uid));
+    const p = n ? String((n as any).path ?? "") : "";
+    return p || null;
+  }
+
+  /** Uid for a vault-relative path (exact, then case-insensitive), or
+   * null when unknown. Deep links resolve once the notes load. */
+  uidOf(path: string | null | undefined): string | null {
+    if (!path) return null;
+    const notes = this.notes;
+    for (const n of notes) {
+      if (String((n as any).path ?? "") === path) return String(n.uid);
+    }
+    const lower = path.toLowerCase();
+    for (const n of notes) {
+      if (String((n as any).path ?? "").toLowerCase() === lower) return String(n.uid);
+    }
+    return null;
+  }
+
   get reviewQueue(): NoteSummary[] {
     return this.notes.filter((n) => {
       if (String((n as any).type ?? "") !== "character") return false;

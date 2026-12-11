@@ -15,6 +15,7 @@
   import { getToken, isGM } from "../lib/auth";
   import { onMount } from "svelte";
   import { WSClient } from "../lib/ws";
+  import { dirOf, makeLinkResolver } from "../lib/links";
 
   let source = $state("");
   let previewError = $state("");
@@ -27,11 +28,13 @@
   const selected = $derived(vaultStore.notes.find((n) => String(n.uid) === appState.selectedUid) ?? null);
   const secrets = $derived(findSecrets(source));
   const isCharacter = $derived(selected !== null && String((selected as any).type ?? "") === "character");
-  const wikiIndex = $derived(() => {
-    const m = new Map<string, string>();
-    for (const n of vaultStore.notes) if ((n as any).name) m.set(String((n as any).name), String(n.uid));
-    return m;
-  });
+  // Path-aware link resolution bound to the loaded note list. Wikilinks
+  // resolve Obsidian-style (exact path, same-folder, shortest name);
+  // relative file links resolve against the open note's directory.
+  const linkRes = $derived(makeLinkResolver(
+    vaultStore.notes.map((n) => ({ uid: String(n.uid), path: String((n as any).path ?? ""), name: String((n as any).name ?? "") })),
+  ));
+  const currentDir = $derived(dirOf(String((selected as any)?.path ?? "")));
 
   async function loadPreview() {
     const uid = appState.selectedUid;
@@ -148,7 +151,9 @@
           {revealed}
           header={cardHeader}
           {twoCol}
-          resolveWiki={(name) => wikiIndex().get(name) ?? null}
+          resolveWiki={(name) => linkRes.resolveWiki(name, currentDir)}
+          resolveFile={linkRes.resolveFile}
+          {currentDir}
           onOpenNote={(uid) => (appState.selectedUid = uid)}
         />
       {/if}

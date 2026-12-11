@@ -4,6 +4,7 @@
 // the data; the frame only decides where it renders.
 import type { Snippet } from "svelte";
 import { buildRoute, parseRoute } from "./router";
+import { vaultStore } from "./vaultstore.svelte";
 
 export type Group = "wiki" | "vtt" | "creator";
 export type WikiView = "home" | "explorer" | "viewer" | "editor" | "player" | "chat";
@@ -35,6 +36,8 @@ class AppState {
   theme: "light" | "dark" = $state("light");
   proof: Proof = $state("none");
   selectedUid: string | null = $state(null);
+  /** Folder path awaiting uid resolution (deep link before notes load). */
+  pendingNotePath: string | null = $state(null);
   selectedCharacterUid: string | null = $state(null);
   /** Campaign filter for the wiki browser. Null = all campaigns. */
   campaignFilter: string | null = $state(null);
@@ -106,7 +109,12 @@ export const appState = new AppState();
 // browsing notes does not flood the history.
 
 function currentRouteURL(): string {
-  return buildRoute(appState.group, appState.wikiView, appState.selectedUid);
+  // Folder path when known (canonical shareable form), uid form until
+  // the notes load, plain view when no note is open. The uid form
+  // doubles as the legacy redirect: it resolves to the path URL as
+  // soon as the store can map it.
+  const path = vaultStore.pathOf(appState.selectedUid);
+  return buildRoute(appState.group, appState.wikiView, appState.selectedUid, path);
 }
 
 function writeRoute(replace: boolean) {
@@ -136,6 +144,7 @@ export function applyRoute(pathname: string, search: string) {
     appState.group = "wiki";
     appState.wikiView = "home";
     appState.selectedUid = null;
+    appState.pendingNotePath = null;
     try {
       history.replaceState(null, "", "/");
     } catch { /* ignore */ }
@@ -143,7 +152,15 @@ export function applyRoute(pathname: string, search: string) {
   }
   appState.group = r.group;
   if (r.view) appState.wikiView = r.view;
-  appState.selectedUid = r.noteUid;
+  if (r.notePath) {
+    // Folder link: resolve to a uid once the notes are in. The viewer
+    // shows its empty state until then, never a wrong page.
+    appState.selectedUid = vaultStore.uidOf(r.notePath);
+    appState.pendingNotePath = appState.selectedUid ? null : r.notePath;
+  } else {
+    appState.selectedUid = r.noteUid;
+    appState.pendingNotePath = null;
+  }
 }
 
 // Pick up a deep link on load. Unknown paths are normalised to "/".
@@ -153,7 +170,12 @@ try {
     if (r) {
       appState.group = r.group;
       if (r.view) appState.wikiView = r.view;
-      appState.selectedUid = r.noteUid;
+      if (r.notePath) {
+        appState.selectedUid = vaultStore.uidOf(r.notePath);
+        appState.pendingNotePath = appState.selectedUid ? null : r.notePath;
+      } else {
+        appState.selectedUid = r.noteUid;
+      }
     } else if (location.pathname !== "/") {
       history.replaceState(null, "", "/");
     }

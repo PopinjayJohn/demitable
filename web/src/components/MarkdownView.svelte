@@ -20,6 +20,8 @@
     onUnreveal = undefined,
     revealed = [],
     resolveWiki = undefined,
+    currentDir = "",
+    resolveFile = undefined,
     onOpenNote = undefined,
     header = undefined,
     twoCol = false,
@@ -32,6 +34,10 @@
     onUnreveal?: (blockId: string) => void;
     revealed?: string[];
     resolveWiki?: (name: string) => string | null;
+    /** Vault dir of the rendered note, for note-relative links. */
+    currentDir?: string;
+    /** Resolve a vault-relative file path (joined, unsuffixed) to a uid. */
+    resolveFile?: (relPath: string) => string | null;
     onOpenNote?: (uid: string) => void;
     /** Optional lead content rendered inside the prose flow (stat boxes). */
     header?: Snippet;
@@ -40,7 +46,7 @@
     twoCol?: boolean;
   } = $props();
 
-  const html = $derived(renderMarkdown(source ?? "", { resolveWiki, revealed, revealButtons: canReveal, unrevealButtons: canUnreveal }));
+  const html = $derived(renderMarkdown(source ?? "", { resolveWiki, currentDir, resolveFile, revealed, revealButtons: canReveal, unrevealButtons: canUnreveal }));
 
   let colsEl: HTMLDivElement | null = $state(null);
   let colA: HTMLDivElement | null = $state(null);

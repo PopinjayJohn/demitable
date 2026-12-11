@@ -8,6 +8,7 @@
   import { surfaceVisibility } from "../lib/dashboard";
   import VisibilityBadge from "../components/VisibilityBadge.svelte";
   import MarkdownView from "../components/MarkdownView.svelte";
+  import { dirOf, makeLinkResolver } from "../lib/links";
   import NoteContext from "../components/NoteContext.svelte";
   import Icon from "../components/Icon.svelte";
   import { appState, findSecrets, revealedIds } from "../lib/appstate.svelte";
@@ -69,11 +70,10 @@
 
   const selected = $derived(vaultStore.notes.find((n) => String(n.uid) === appState.selectedUid) ?? null);
   const secrets = $derived(findSecrets(source));
-  const wikiIndex = $derived(() => {
-    const m = new Map<string, string>();
-    for (const n of vaultStore.notes) if ((n as any).name) m.set(String((n as any).name), String(n.uid));
-    return m;
-  });
+  const linkRes = $derived(makeLinkResolver(
+    vaultStore.notes.map((n) => ({ uid: String(n.uid), path: String((n as any).path ?? ""), name: String((n as any).name ?? "") })),
+  ));
+  const currentDir = $derived(dirOf(String((selected as any)?.path ?? "")));
 
   async function loadPreview() {
     const uid = appState.selectedUid;
@@ -235,7 +235,9 @@
             onReveal={reveal}
             onUnreveal={unreveal}
             {revealed}
-            resolveWiki={(name) => wikiIndex().get(name) ?? null}
+            resolveWiki={(name) => linkRes.resolveWiki(name, currentDir)}
+            currentDir={currentDir}
+            resolveFile={linkRes.resolveFile}
             onOpenNote={(uid) => (appState.selectedUid = uid)}
           />
         {/if}

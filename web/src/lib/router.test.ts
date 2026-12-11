@@ -1,42 +1,56 @@
 import { describe, expect, it } from "vitest";
-import { buildRoute, parseRoute } from "./router";
+import { buildRoute, encodeNotePath, parseRoute } from "./router";
 
 describe("router", () => {
-  it("round-trips every view", () => {
-    const cases = [
-      ["wiki", "home", null, "/"],
-      ["wiki", "explorer", null, "/wiki/explorer"],
-      ["wiki", "viewer", "u1", "/wiki/viewer?note=u1"],
-      ["wiki", "editor", "u1", "/wiki/editor?note=u1"],
-      ["wiki", "player", null, "/wiki/player"],
-      ["wiki", "chat", null, "/wiki/chat"],
-      ["vtt", "tabletop", null, "/vtt"],
-      ["creator", "characters", null, "/creator"],
-    ] as const;
-    for (const [group, view, note, url] of cases) {
-      expect(buildRoute(group as any, view as any, note)).toBe(url);
-      const parsed = parseRoute(new URL(url, "http://x").pathname, new URL(url, "http://x").search);
-      expect(parsed).not.toBeNull();
-      expect(parsed!.group).toBe(group);
-      if (group === "wiki") expect(parsed!.view).toBe(view);
-      expect(parsed!.noteUid).toBe(note);
-    }
+  it("builds folder URLs for notes (viewer is the default action)", () => {
+    expect(buildRoute("wiki", "viewer", "u1", "Notes/World/X.md")).toBe("/wiki/Notes/World/X.md");
+    expect(buildRoute("wiki", "editor", "u1", "Notes/World/X.md")).toBe("/wiki/Notes/World/X.md?edit");
+    expect(buildRoute("wiki", "home", null)).toBe("/");
+    expect(buildRoute("wiki", "explorer", null)).toBe("/wiki/explorer");
+    expect(buildRoute("vtt", "tabletop" as any, null)).toBe("/vtt");
   });
 
-  it("drops the note param on home", () => {
-    expect(buildRoute("wiki", "home", "u1")).toBe("/");
+  it("falls back to the uid form until the path is known", () => {
+    expect(buildRoute("wiki", "viewer", "u1")).toBe("/wiki/viewer?note=u1");
+    expect(buildRoute("wiki", "editor", "u1")).toBe("/wiki/editor?note=u1");
+    expect(buildRoute("wiki", "viewer", null)).toBe("/wiki/viewer");
+  });
+
+  it("parses folder paths with viewer as the default", () => {
+    expect(parseRoute("/wiki/Notes/World/X.md", "")).toEqual({
+      group: "wiki", view: "viewer", noteUid: null, notePath: "Notes/World/X.md", edit: false,
+    });
+    expect(parseRoute("/wiki/Notes/World/X.md", "?edit")).toEqual({
+      group: "wiki", view: "editor", noteUid: null, notePath: "Notes/World/X.md", edit: true,
+    });
+    // Deep SRD paths survive.
+    expect(parseRoute("/wiki/compendium/bestiary/aberration/aboleth-xmm.md", "")?.notePath)
+      .toBe("compendium/bestiary/aberration/aboleth-xmm.md");
+  });
+
+  it("keeps reserved views and legacy uid links", () => {
+    expect(parseRoute("/wiki/explorer", "")).toEqual({
+      group: "wiki", view: "explorer", noteUid: null, notePath: null, edit: false,
+    });
+    expect(parseRoute("/wiki/viewer", "?note=u1")).toEqual({
+      group: "wiki", view: "viewer", noteUid: "u1", notePath: null, edit: false,
+    });
+    expect(parseRoute("/", "")?.view).toBe("home");
   });
 
   it("rejects unknown paths", () => {
     expect(parseRoute("/nope", "")).toBeNull();
-    expect(parseRoute("/wiki/nope", "")).toBeNull();
-    expect(parseRoute("/wiki/viewer/extra", "")).toBeNull();
+    expect(parseRoute("/wiki/nope/extra/deep", "")).not.toBeNull();
     expect(parseRoute("/vtt/extra", "")).toBeNull();
     expect(parseRoute("/api/v1/notes", "")).toBeNull();
   });
 
   it("parses the bare wiki root and empty note params", () => {
-    expect(parseRoute("/wiki", "")).toEqual({ group: "wiki", view: "home", noteUid: null });
-    expect(parseRoute("/wiki/viewer", "?note=")).toEqual({ group: "wiki", view: "viewer", noteUid: null });
+    expect(parseRoute("/wiki", "")).toEqual({ group: "wiki", view: "home", noteUid: null, notePath: null, edit: false });
+    expect(parseRoute("/wiki/viewer", "?note=")).toEqual({ group: "wiki", view: "viewer", noteUid: null, notePath: null, edit: false });
+  });
+
+  it("encodes each path segment", () => {
+    expect(encodeNotePath("Notes/World/The Drowned Quarter.md")).toBe("Notes/World/The%20Drowned%20Quarter.md");
   });
 });

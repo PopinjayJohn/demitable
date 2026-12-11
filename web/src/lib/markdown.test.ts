@@ -40,6 +40,25 @@ describe("renderMarkdown", () => {
     expect(html).toContain('data-uid="u1"');
     expect(html).toContain("dangling");
   });
+  it("resolves relative file links against the current directory", () => {
+    const opts = {
+      currentDir: "compendium/bestiary",
+      resolveFile: (p: string) => (p.replace(/\.md$/, "") === "compendium/bestiary/aberration/aberration" ? "u-ab" : null),
+    };
+    const html = renderMarkdown("See [Aberration](./aberration/aberration.md) and [Missing](./nope.md).", opts);
+    expect(html).toContain('data-uid="u-ab"');
+    expect(html).toContain("#note:u-ab");
+    expect(html).toContain("dangling");
+  });
+  it("leaves external and image links alone", () => {
+    const html = renderMarkdown("See [web](https://example.com/x) and ![alt](./img.png).", {
+      currentDir: "Notes",
+      resolveFile: () => "u1",
+    });
+    expect(html).toContain('href="https://example.com/x"');
+    expect(html).toContain("<img");
+    expect(html).not.toContain("#note:u1");
+  });
   it("marks already-revealed secrets with the shared outline", () => {
     const html = renderMarkdown("> [!secret] hidden words ^blk1\n", { revealed: ["blk1"] });
     expect(html).toContain("secret--revealed");

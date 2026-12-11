@@ -223,11 +223,24 @@
   });
   // Note selection within a view replaces the URL instead of pushing,
   // so browsing notes keeps a shareable link without flooding history.
+  // vaultStore.notes is a dependency so the first load upgrades a
+  // legacy ?note= URL to the canonical folder path, and folder deep
+  // links resolve as soon as they can.
   $effect(() => {
     void appState.group;
     void appState.wikiView;
     void appState.selectedUid;
+    void vaultStore.notes.length;
     replaceRoute();
+  });
+  // Resolve a folder deep link once the notes arrive (applyRoute stashes
+  // it in pendingNotePath when the store is still empty).
+  $effect(() => {
+    if (appState.pendingNotePath && vaultStore.notes.length > 0) {
+      const uid = vaultStore.uidOf(appState.pendingNotePath);
+      appState.pendingNotePath = null;
+      if (uid) appState.selectedUid = uid;
+    }
   });
   $effect(() => { applyThemeProof(); void appState.theme; void appState.proof; });
   const displayCampaign = $derived(

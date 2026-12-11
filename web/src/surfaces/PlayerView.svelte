@@ -6,6 +6,7 @@
   import { appState } from "../lib/appstate.svelte";
   import VisibilityBadge from "../components/VisibilityBadge.svelte";
   import MarkdownView from "../components/MarkdownView.svelte";
+  import { dirOf, makeLinkResolver } from "../lib/links";
   import Icon from "../components/Icon.svelte";
   import type { NoteSummary } from "../lib/api";
 
@@ -19,11 +20,10 @@
   const visible = $derived(notes.filter((n) => { try { surfaceVisibility(n); return true; } catch { return false; } }));
   const mine = $derived(visible.filter((n) => String((n as any).player ?? "") !== "" && principal && String((n as any).player) === String((principal as any).id)));
   const rest = $derived(visible.filter((n) => !mine.includes(n)));
-  const wikiIndex = $derived(() => {
-    const m = new Map<string, string>();
-    for (const n of visible) if ((n as any).name) m.set(String((n as any).name), String(n.uid));
-    return m;
-  });
+  const linkRes = $derived(makeLinkResolver(
+    visible.map((n) => ({ uid: String(n.uid), path: String((n as any).path ?? ""), name: String((n as any).name ?? "") })),
+  ));
+  const currentDir = $derived(dirOf(String(visible.find((n) => String(n.uid) === openUid)?.path ?? "")));
 
   function vis(n: NoteSummary): string {
     try { return surfaceVisibility(n); } catch { return "gm"; }
@@ -92,7 +92,9 @@
       <div class="reader__body">
         <MarkdownView
           source={openSource}
-          resolveWiki={(name) => wikiIndex().get(name) ?? null}
+          resolveWiki={(name) => linkRes.resolveWiki(name, currentDir)}
+          currentDir={currentDir}
+          resolveFile={linkRes.resolveFile}
           onOpenNote={async (uid) => {
             try {
               const doc = await fetchNote(uid, eyeAs ? { as: eyeAs } : {});

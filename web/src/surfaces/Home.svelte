@@ -12,6 +12,7 @@
   import VisibilityInspector from "../components/VisibilityInspector.svelte";
   import SessionButton from "../components/SessionButton.svelte";
   import Icon from "../components/Icon.svelte";
+  import { dirOf, makeLinkResolver, resolveLinkTarget as resolveVaultLink } from "../lib/links";
 
   const active = $derived(appState.campaignFilter);
   const campaignNote = $derived(
@@ -35,10 +36,8 @@
     const m = String(link ?? "").match(/^\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]$/);
     const target = (m ? m[1] : String(link ?? "")).trim();
     if (!target) return null;
-    const hit = vaultStore.notes.find(
-      (n) => String((n as any).name ?? "") === target || String(n.uid) === target,
-    );
-    return hit ? String(hit.uid) : null;
+    const notes = vaultStore.notes.map((n) => ({ uid: String(n.uid), path: String((n as any).path ?? ""), name: String((n as any).name ?? "") }));
+    return resolveVaultLink(target, "", notes) ?? vaultStore.notes.find((n) => String(n.uid) === target)?.uid ?? null;
   }
 
   async function resolveHome() {
@@ -91,11 +90,10 @@
       return false;
     }),
   );
-  const wikiIndex = $derived(() => {
-    const m = new Map<string, string>();
-    for (const n of vaultStore.notes) if ((n as any).name) m.set(String((n as any).name), String(n.uid));
-    return m;
-  });
+  const homeLinkRes = $derived(makeLinkResolver(
+    vaultStore.notes.map((n) => ({ uid: String(n.uid), path: String((n as any).path ?? ""), name: String((n as any).name ?? "") })),
+  ));
+  const homeDir = $derived(dirOf(String(vaultStore.notes.find((n) => String(n.uid) === homeUid)?.path ?? "")));
 
   async function create() {
     if (!newName.trim() || !active) return;
@@ -165,7 +163,9 @@
         <MarkdownView
           source={homeSource}
           noteUid={homeUid ?? ""}
-          resolveWiki={(name) => wikiIndex().get(name) ?? null}
+          resolveWiki={(name) => homeLinkRes.resolveWiki(name, homeDir)}
+          currentDir={homeDir}
+          resolveFile={homeLinkRes.resolveFile}
           onOpenNote={(uid) => { appState.selectedUid = uid; appState.go("wiki", "viewer"); }}
         />
       </article>

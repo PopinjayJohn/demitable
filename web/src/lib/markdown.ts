@@ -14,6 +14,7 @@ import remarkRehype from "remark-rehype";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeStringify from "rehype-stringify";
 import { visit } from "unist-util-visit";
+import { resolveAgainstDir } from "./links";
 import type { Root as HastRoot, Element as HastElement, Text as HastText } from "hast";
 import type { Root as MdastRoot, Text as MdastText, Parent as MdastParent } from "mdast";
 
@@ -91,6 +92,33 @@ function escapeHtml(s: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+// --- remark: relative file links ------------------------------------------
+// Markdown links the SRD writes as files ([Aboleth](./aberration/x.md))
+// resolve against the linking note's directory into uids, using the same
+// audience-safe index as wikilinks (notes the caller may already see).
+// Unresolvable targets keep their href: the path-based URL will show a
+// proper not-found state instead of a silent dead end.
+
+function remarkRelativeLinks(resolveFile?: (relPath: string) => string | null, currentDir?: string) {
+  return (tree: MdastRoot) => {
+    if (!resolveFile) return;
+    const dir = currentDir ?? "";
+    visit(tree, "link", (node: any) => {
+      const url = String(node.url ?? "");
+      if (!url || /^(https?:|mailto:|tel:|data:|blob:|#|\/)/i.test(url)) return;
+      const uid = resolveFile(resolveAgainstDir(url, dir));
+      const props = (node.data ??= {}).hProperties ??= {};
+      if (uid) {
+        node.url = `#note:${uid}`;
+        props.className = [...(props.className ?? []), "wikilink"];
+        props.dataUid = uid;
+      } else {
+        props.className = [...(props.className ?? []), "wikilink", "dangling"];
+      }
+    });
+  };
 }
 
 // --- remark: wikilinks ------------------------------------------------------
@@ -456,6 +484,10 @@ function rehypeDelink() {
 
 export interface RenderOptions {
   resolveWiki?: (name: string) => string | null;
+  /** Vault dir of the note being rendered, for note-relative links. */
+  currentDir?: string;
+  /** Resolve a vault-relative file path (joined, unsuffixed) to a uid. */
+  resolveFile?: (relPath: string) => string | null;
   /** Block ids already revealed to the table: green outline, no button. */
   revealed?: string[];
   /** Append a hover reveal button to unrevealed secrets (GM view). */
@@ -471,6 +503,7 @@ export function renderMarkdown(src: string, opts: RenderOptions = {}): string {
       .use(remarkParse)
       .use(remarkGfm)
       .use(remarkWikilinks as any, opts.resolveWiki)
+      .use(remarkRelativeLinks as any, opts.resolveFile, opts.currentDir)
       .use(remarkRehype)
       .use(rehypeCallouts as any, { revealed: opts.revealed, revealButtons: opts.revealButtons, unrevealButtons: opts.unrevealButtons })
       .use(rehypeBlockRefs as any)
