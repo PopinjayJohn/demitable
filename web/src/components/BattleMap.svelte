@@ -99,7 +99,7 @@
     }
 
     async function refresh() {
-      if (destroyed || !sid || !eid) return;
+      if (destroyed || !eid) return; // sid "" is valid GM prep (ADR-0070)
       try {
         const data = await loadTabletop(sid, eid);
         encounter = data.encounter;
@@ -248,7 +248,7 @@
         c.cursor = interact ? "grab" : "default";
         clearRuler();
         if (!d) return;
-        if (!commit || !d.moved || !sid || !eid) {
+        if (!commit || !d.moved || !eid) {
           await refresh();
           return;
         }
@@ -584,7 +584,7 @@
     scene = {
       refresh,
       async dropAt(clientX: number, clientY: number, rect: DOMRect, noteUid: string) {
-        if (displayMode || !sid || !eid) return;
+        if (displayMode || !eid) return;
         let px = clientX - rect.left;
         let py = clientY - rect.top;
         if (world) {
@@ -602,7 +602,7 @@
       },
       async adjustHp(delta: number) {
         const t = selected as any;
-        if (!t?.id || !sid || !eid || displayMode) throw new Error("no token selected");
+        if (!t?.id || !eid || displayMode) throw new Error("no token selected");
         if (typeof t.hp !== "number") throw new Error("token has no hit points");
         const next = Math.max(0, t.hp + delta);
         await setTokenHP(sid, eid, String(t.id), Number(t.x ?? 0), Number(t.y ?? 0), next);
@@ -627,7 +627,7 @@
   });
 
   async function onExternalDrop(e: DragEvent) {
-    if (!scene || displayMode || !sid || !eid) return;
+    if (!scene || displayMode || !eid) return;
     e.preventDefault();
     const raw = e.dataTransfer?.getData("application/x-demitable-note") ?? e.dataTransfer?.getData("text/plain") ?? "";
     let noteUid = raw;
