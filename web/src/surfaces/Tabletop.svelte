@@ -3,13 +3,12 @@
   // the right rail; session inputs live in the left sidebar. Tokens are
   // intents; the server is authoritative.
   import { onMount } from "svelte";
-  import { loadTabletop, moveToken, advanceTurn, type TabletopEncounter, type TabletopToken } from "../lib/tabletop";
+  import { loadTabletop, advanceTurn, type TabletopEncounter } from "../lib/tabletop";
   import { authHeaders } from "../lib/auth";
   import { cuesForMood, selectCue, cueBasename, createPlayback, type Cue } from "../lib/cues";
   import { apiFetch } from "../lib/auth";
   import { surfaceVisibility } from "../lib/dashboard";
   import { appState } from "../lib/appstate.svelte";
-  import Icon from "../components/Icon.svelte";
 
   // The battle renderer loads lazily so readers never pay for Pixi
   // (decision 7 of the VTT scope). jsdom cannot boot it, so it stays
@@ -18,7 +17,6 @@
 
   let encounter = $state<TabletopEncounter | null>(null);
   let status = $state<string>("idle");
-  let dragging = $state<string | null>(null);
   let cues = $state<Cue[]>([]);
   let currentMood = $state<string>("calm");
   let nowPlaying = $state<string>("");
@@ -65,43 +63,6 @@
     } catch {}
   }
 
-  async function onDrop(ev: DragEvent) {
-    ev.preventDefault();
-    if (!encounter) return;
-    const raw = ev.dataTransfer?.getData("application/x-demitable-note") || ev.dataTransfer?.getData("text/plain") || "";
-    let noteUid = raw;
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && parsed.uid) noteUid = String(parsed.uid);
-    } catch {}
-    // re-resolve through server; never trust client data
-    const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    const x = Math.round(ev.clientX - rect.left);
-    const y = Math.round(ev.clientY - rect.top);
-    const res = await apiFetch(`/api/v1/sessions/${encodeURIComponent(sid)}/encounters/${encodeURIComponent(eid)}/tokens`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ note_uid: noteUid, x, y }),
-    });
-    if (res.ok) await load();
-    else status = "drop rejected";
-  }
-
-  async function onTokenDropMove(tok: TabletopToken, ev: DragEvent) {
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (!encounter || !tok.id) return;
-    const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    const x = Math.round(ev.clientX - rect.left);
-    const y = Math.round(ev.clientY - rect.top);
-    try {
-      await moveToken(sid, eid, String(tok.id), x, y);
-      await load();
-    } catch (e: any) {
-      status = e?.message ?? "move rejected";
-    }
-  }
-
   async function doAdvance() {
     try {
       await advanceTurn(sid, eid);
@@ -109,11 +70,6 @@
     } catch (e: any) {
       status = e?.message ?? "advance failed";
     }
-  }
-
-  function onDragStart(tok: TabletopToken, ev: DragEvent) {
-    dragging = String(tok.id);
-    ev.dataTransfer?.setData("application/x-demitable-token", String(tok.id));
   }
 
   $effect(() => {
@@ -184,27 +140,14 @@
       {#if displayMode}<span class="display-badge">Display mode (party-only)</span>{/if}
       {#if encounter?.round !== undefined}<span class="mono">round {String(encounter.round)}</span>{/if}
     </div>
-    <div class="board" role="region" aria-label="board" ondragover={(e) => e.preventDefault()} ondrop={onDrop}>
-      {#if encounter?.tokens}
-        {#each encounter.tokens as tok}
-          <div
-            class="token"
-            class:hidden-tok={(tok as any).hidden === true}
-            role="button"
-            tabindex="0"
-            draggable={displayMode ? "false" : "true"}
-            ondragstart={(e) => onDragStart(tok, e)}
-            ondragend={() => (dragging = null)}
-            style={`left:${Number(tok.x ?? 0)}px; top:${Number(tok.y ?? 0)}px;`}
-            title={String(tok.id)}
-          >
-            {String(tok.id).slice(0, 2)}
-          </div>
-        {/each}
+    <div class="board-wrap">
+      {#if BattleMap}
+        <svelte:component this={BattleMap} sid={sid} eid={eid} displayMode={displayMode} />
+      {:else}
+        <p class="hint">Loading battle map…</p>
       {/if}
+      <p class="hint">Drag a character from the sidebar onto the board. Board polls at ≤1 Hz plus WS refresh.</p>
     </div>
-    <p class="hint">Drag a character from the sidebar onto the board. Board polls at ≤1 Hz plus WS refresh.</p>
-  </div>
 </section>
 
 <style>
@@ -212,12 +155,6 @@
   .board-wrap { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; height: 100%; }
   .board-bar { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-xs); color: var(--fg-muted); flex-wrap: wrap; }
   .display-badge { color: var(--success); font-weight: var(--weight-semibold); }
-  .board { position: relative; flex: 1; min-height: 480px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background:
-    linear-gradient(var(--bg-surface-3) 1px, transparent 1px),
-    linear-gradient(90deg, var(--bg-surface-3) 1px, transparent 1px),
-    #23211d; background-size: 32px 32px; overflow: hidden; }
-  .token { position: absolute; width: 36px; height: 36px; border-radius: var(--radius-pill); background: var(--accent-subtle); border: 2px solid var(--accent-border); color: var(--fg-default); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: var(--weight-bold); cursor: grab; user-select: none; box-shadow: var(--shadow-2); }
-  .token.hidden-tok { opacity: 0.35; border-style: dashed; }
   .hint { font-size: var(--text-xs); color: var(--fg-subtle); }
   .rail-block + .rail-block { margin-block-start: var(--space-6); }
   .rail-title { font-size: var(--text-2xs); font-weight: var(--weight-bold); letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-subtle); margin-block-end: var(--space-2); }

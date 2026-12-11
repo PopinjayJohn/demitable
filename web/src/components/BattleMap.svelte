@@ -288,7 +288,7 @@
       const spr = new PIXI.Sprite(tex);
       const fit = Math.max(w / (tex.width || w), h / (tex.height || h));
       spr.scale.set(fit);
-      mapLayer.addChildAt(spr, 0);
+      mapLayer.addChildAt(spr, 1);
       return spr;
     }
     async function loadMap() {
@@ -362,13 +362,34 @@
         dark.mask = fogMask;
         fogLayer.addChild(dark);
 
+        // Default ground: procedural grass so the board reads as terrain
+        // even with no map image. Seeded, so every client paints the same
+        // field; a loaded map sprite covers it (added at index 1, above).
+        const grass = new PIXI.Graphics();
+        grass.rect(0, 0, GRID_W, GRID_H);
+        grass.fill({ color: 0x3d6b33 });
+        let seed = 0x9e3779b9;
+        const rnd = () => {
+          seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+          let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const blades = ["#2f5427", "#4a7d3c", "#578a44", "#35602c"];
+        const n = Math.floor((GRID_W * GRID_H) / 160);
+        for (let i = 0; i < n; i++) {
+          const bx = rnd() * GRID_W;
+          const by = rnd() * GRID_H;
+          grass.rect(bx, by, 1 + rnd() * 1.5, 2 + rnd() * 4);
+          grass.fill({ color: blades[Math.floor(rnd() * blades.length)] });
+        }
+        mapLayer.addChild(grass);
+
         // Grid.
         const grid = new PIXI.Graphics();
-        grid.rect(0, 0, GRID_W, GRID_H);
-        grid.fill({ color: 0x23211c });
         for (let x = 0; x <= 24; x++) { grid.moveTo(x * CELL, 0); grid.lineTo(x * CELL, GRID_H); }
         for (let y = 0; y <= 16; y++) { grid.moveTo(0, y * CELL); grid.lineTo(GRID_W, y * CELL); }
-        grid.stroke({ color: 0x35322b, width: 1 });
+        grid.stroke({ color: 0x2c4426, width: 1, alpha: 0.8 });
         mapLayer.addChild(grid);
 
         // Pan (background drag), pinch + wheel zoom. Pointer Events unify
