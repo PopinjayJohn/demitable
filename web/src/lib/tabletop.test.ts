@@ -125,4 +125,18 @@ describe("battle-map helpers", () => {
     expect(isVideoSrc("/asset/Maps/x.png")).toBe(false);
     expect(isVideoSrc(null)).toBe(false);
   });
+
+  it("resolves token portraits through the loaded note list", async () => {
+    const { portraitFor } = await import("./tabletop");
+    const notes = [
+      { uid: "n1", portrait: "Assets/Portraits/Hessa Cray.svg" },
+      { uid: "n2" },
+      { uid: "n3", portrait: "http://evil/x.png" },
+    ];
+    expect(portraitFor({ id: "t1", note_uid: "n1" }, notes)).toBe("/asset/Assets/Portraits/Hessa Cray.svg");
+    expect(portraitFor({ id: "t2", note_uid: "n2" }, notes)).toBeNull();
+    expect(portraitFor({ id: "t3", note_uid: "n3" }, notes)).toBeNull();
+    expect(portraitFor({ id: "t4", note_uid: "missing" }, notes)).toBeNull();
+    expect(portraitFor({ id: "t5" }, notes)).toBeNull();
+  });
 });

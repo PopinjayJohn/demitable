@@ -50,6 +50,12 @@ type NoteView struct {
 	Members []string `json:"members,omitempty"`
 	Packs   []string `json:"packs,omitempty"`
 	Home    string   `json:"home,omitempty"`
+	// Portrait is the vault-relative asset path from frontmatter
+	// ("portrait: Assets/Portraits/x.svg"). It inherits the note's
+	// visibility (ADR-0050): served wherever the note is visible, and the
+	// asset bytes stay gated by assetVisible. Token art reads this; it
+	// never bypasses the asset endpoint.
+	Portrait string `json:"portrait,omitempty"`
 }
 
 // View projects a note into a NoteView for a caller whose entitlement to
@@ -81,6 +87,10 @@ func applyCampaignFields(v *NoteView, n Note) {
 		case "home":
 			if v.Home == "" {
 				v.Home = val.String()
+			}
+		case "portrait":
+			if v.Portrait == "" {
+				v.Portrait = val.String()
 			}
 		}
 	}

@@ -245,6 +245,20 @@ export async function createEncounter(
   return j.encounter ?? j;
 }
 
+/** A token's portrait asset URL, resolved through the O2 note list the
+ * loader already fetched (no per-token reads). Null when the token has
+ * no linked note, the note has no portrait, or the path is rejected. */
+export function portraitFor(
+  token: TabletopToken,
+  notes: Array<Record<string, unknown>>,
+): string | null {
+  const uid = String((token as any)?.note_uid ?? (token as any)?.uid ?? "");
+  if (!uid) return null;
+  const note = notes.find((n) => String((n as any)?.uid ?? "") === uid) as any;
+  if (!note) return null;
+  return mapAssetUrl(note.portrait ?? null);
+}
+
 /** Default grid: 32 px squares, 5 feet each. */
 export const DEFAULT_CELL_PX = 32;
 export const DEFAULT_FEET_PER_CELL = 5;
@@ -263,7 +277,8 @@ export function feetBetween(ax: number, ay: number, bx: number, by: number, cell
 
 /** Encounter map reference → fetchable asset URL, or null. Accepts a
  * vault-relative path ("Assets/Maps/x.webm"); absolute URLs and parent
- * traversals are rejected rather than normalised. */
+ * traversals are rejected rather than normalised. Portraits use the same
+ * rule: the path comes from the projection, the bytes stay asset-gated. */
 export function mapAssetUrl(map: unknown): string | null {
   if (typeof map !== "string") return null;
   const t = map.trim();

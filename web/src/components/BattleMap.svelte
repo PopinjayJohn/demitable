@@ -10,7 +10,8 @@
   // change goes through the session endpoints, and the server decides
   // what each caller may see. No per-note reads on any path.
   import { onMount } from "svelte";
-  import { loadTabletop, moveToken, setTokenHP, addToken, snapToGrid, feetBetween, mapAssetUrl, isVideoSrc, type TabletopToken, type TabletopEncounter } from "../lib/tabletop";
+  import { loadTabletop, moveToken, setTokenHP, addToken, snapToGrid, feetBetween, mapAssetUrl, isVideoSrc, portraitFor, type TabletopToken, type TabletopEncounter } from "../lib/tabletop";
+  import { authHeaders } from "../lib/auth";
   import { appState } from "../lib/appstate.svelte";
 
   let {
@@ -71,7 +72,6 @@
     let world: any = null;
     let tokenLayer: any = null;
     let fogLayer: any = null;
-    let fogMask: any = null;
     let PIXI: any = null;
     let rulerLayer: any = null;
     let mapLayer: any = null;
@@ -81,6 +81,14 @@
     let GRID_W = CELL * 24;
     let GRID_H = CELL * 16;
     const tokenViews = new Map<string, any>();
+    // Portrait art: resolved from the O2 note list the loader already
+    // fetched (same payload as the board, no per-token reads). Textures
+    // are fetched with the caller's bearer token via blob object URLs —
+    // <img>/Texture URL loads cannot send Authorization headers — and
+    // cached per asset URL for the life of the scene.
+    const portraitTex = new Map<string, any>();
+    const portraitInflight = new Map<string, Promise<any>>();
+    let portraitNotes: Array<Record<string, unknown>> = [];
     const deltas: number[] = [];
     let lastFrame = performance.now();
     let frames = 0;
@@ -95,6 +103,7 @@
       try {
         const data = await loadTabletop(sid, eid);
         encounter = data.encounter;
+        portraitNotes = Array.isArray(data.notes) ? (data.notes as Array<Record<string, unknown>>) : [];
         syncTokens();
         drawFog();
         await loadMap();
@@ -107,6 +116,62 @@
     function tokenLabel(t: TabletopToken): string {
       const n = String((t as any).name ?? t.uid ?? t.note_uid ?? t.id ?? "?");
       return n.slice(0, 2).toUpperCase();
+    }
+
+    async function getPortraitTex(url: string): Promise<any> {
+      const hit = portraitTex.get(url);
+      if (hit) return hit;
+      const flying = portraitInflight.get(url);
+      if (flying) return flying;
+      const p = (async () => {
+        const res = await fetch(url, { headers: authHeaders(), credentials: "same-origin" });
+        if (!res.ok) throw new Error(`portrait: ${res.status}`);
+        const blob = await res.blob();
+        return PIXI.Texture.from(URL.createObjectURL(blob));
+      })();
+      portraitInflight.set(url, p);
+      try {
+        const tex = await p;
+        portraitTex.set(url, tex);
+        return tex;
+      } finally {
+        portraitInflight.delete(url);
+      }
+    }
+
+    // Token art: the linked note's portrait, cropped to a disc. The disc
+    // and initials stay underneath as the loading/failure fallback (and
+    // the 1 px disc edge reads as the token border), so a missing or
+    // forbidden portrait degrades to the current look, never a blank.
+    async function attachPortrait(c: any, t: TabletopToken) {
+      const url = portraitFor(t, portraitNotes);
+      if ((c as any).__portraitUrl === url) return;
+      const old = (c as any).__portrait;
+      if (old) {
+        try { c.removeChild(old); } catch {}
+        try { old.destroy({ children: true }); } catch {}
+        (c as any).__portrait = null;
+      }
+      (c as any).__portraitUrl = url;
+      if ((c as any).__label) (c as any).__label.visible = !url;
+      if (!url) return;
+      try {
+        const tex = await getPortraitTex(url);
+        if (destroyed || (c as any).__portraitUrl !== url) return;
+        const holder = new PIXI.Container();
+        const spr = new PIXI.Sprite(tex);
+        spr.scale.set(30 / Math.max(1, Math.min(tex.width || 30, tex.height || 30)));
+        spr.anchor.set(0.5);
+        const cut = new PIXI.Graphics();
+        cut.circle(0, 0, 14);
+        cut.fill({ color: 0xffffff });
+        holder.addChild(spr);
+        holder.addChild(cut);
+        spr.mask = cut;
+        c.addChildAt(holder, 1);
+        if ((c as any).__label) (c as any).__label.visible = false;
+        (c as any).__portrait = holder;
+      } catch { /* fallback disc stays */ }
     }
 
     function syncTokens() {
@@ -123,6 +188,7 @@
         }
         c.position.set(Number((t as any).x ?? 0), Number((t as any).y ?? 0));
         c.alpha = (t as any).hidden ? 0.35 : 1;
+        void attachPortrait(c, t);
         const ring = (c as any).__ring;
         if (ring) ring.visible = String(t.id) === selectedId;
         const hp = (c as any).__hp;
@@ -159,6 +225,7 @@
       const label = new P.Text({ text: tokenLabel(t), style: { fontSize: 12, fill: 0xece7df, fontWeight: "bold" } });
       label.anchor.set(0.5);
       c.addChild(label);
+      (c as any).__label = label;
       const hp = new P.Text({ text: "", style: { fontSize: 11, fill: 0xffffff } });
       hp.anchor.set(0.5, -1.4);
       hp.visible = false;
@@ -245,16 +312,46 @@
       rulerLayer.removeChildren().forEach((k: any) => k.destroy());
     }
 
+    // Fog of war: a dark overlay with soft holes punched at visible
+    // tokens, composited on an offscreen 2D canvas and uploaded as a
+    // texture. (A Graphics mask cannot express holes, and the previous
+    // attempt — mask geometry only at tokens — inverted the fog into a
+    // black disc around each token.) Rebuilt on refresh (<=1 Hz); the
+    // overlay lives in world space so it pans and zooms with the board.
+    let fogSprite: any = null;
     function drawFog() {
-      if (!fogLayer || !fogMask) return;
-      fogMask.clear();
-      fogMask.rect(0, 0, 0, 0);
-      fogMask.fill({ color: 0x000000, alpha: 0 });
+      if (!fogLayer) return;
+      if (fogSprite) {
+        try { fogLayer.removeChild(fogSprite); } catch {}
+        try { fogSprite.texture?.destroy(true); } catch {}
+        try { fogSprite.destroy(); } catch {}
+        fogSprite = null;
+      }
+      const cv = document.createElement("canvas");
+      cv.width = GRID_W;
+      cv.height = GRID_H;
+      const ctx = cv.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = "rgba(0,0,0,0.72)";
+      ctx.fillRect(0, 0, GRID_W, GRID_H);
+      ctx.globalCompositeOperation = "destination-out";
       for (const t of encounter?.tokens ?? []) {
         if ((t as any).hidden) continue;
-        fogMask.circle(Number((t as any).x ?? 0), Number((t as any).y ?? 0), 130);
-        fogMask.fill({ color: 0xffffff });
+        const x = Number((t as any).x ?? 0);
+        const y = Number((t as any).y ?? 0);
+        const r = 130;
+        const g = ctx.createRadialGradient(x, y, r * 0.55, x, y, r);
+        g.addColorStop(0, "rgba(0,0,0,1)");
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
       }
+      try {
+        fogSprite = new PIXI.Sprite(PIXI.Texture.from(cv));
+        fogLayer.addChild(fogSprite);
+      } catch { /* board stays unfogged rather than broken */ }
     }
 
     function drawRanges() {
@@ -345,7 +442,6 @@
         mapLayer = new PIXI.Container();
         tokenLayer = new PIXI.Container();
         fogLayer = new PIXI.Container();
-        fogMask = new PIXI.Graphics();
         rulerLayer = new PIXI.Container();
         world.addChild(mapLayer);
         world.addChild(tokenLayer);
@@ -353,14 +449,10 @@
         world.addChild(rulerLayer);
         app.stage.addChild(world);
 
-        // Fog: darkness with holes at visible tokens.
+        // Fog (darkness with holes at visible tokens) is painted by
+        // drawFog into fogLayer on every refresh.
         const GRID_W = CELL * 24;
         const GRID_H = CELL * 16;
-        const dark = new PIXI.Graphics();
-        dark.rect(0, 0, GRID_W, GRID_H);
-        dark.fill({ color: 0x000000, alpha: 0.72 });
-        dark.mask = fogMask;
-        fogLayer.addChild(dark);
 
         // Default ground: procedural grass so the board reads as terrain
         // even with no map image. Seeded, so every client paints the same
