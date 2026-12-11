@@ -19,7 +19,7 @@
   let showAllAttention = $state(false);
 
   const filteredVaultNotes = $derived(
-    vaultStore.notes.filter((n) => campaignMatches(n, appState.campaignFilter)),
+    vaultStore.notes.filter((n) => campaignMatches(n, appState.campaignFilter, vaultStore.dataSources)),
   );
 
   function openNote(uid: string) {

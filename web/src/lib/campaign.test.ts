@@ -45,3 +45,28 @@ describe("filterByCampaign", () => {
     expect(filterByCampaign(notes, "No campaign")).toHaveLength(1);
   });
 });
+
+describe("data-source shelf (ADR-0071)", () => {
+  it("keeps source-folder notes visible under any campaign filter", () => {
+    const sources = ["rules", "compendium"];
+    expect(campaignMatches({ path: "rules/skills.md" }, "The Salt Debt", sources)).toBe(true);
+    expect(campaignMatches({ path: "compendium/bestiary/x.md" }, "The Salt Debt", sources)).toBe(true);
+    expect(campaignMatches({ path: "Notes/Foo.md" }, "The Salt Debt", sources)).toBe(false);
+  });
+
+  it("matches on segment boundaries only", () => {
+    expect(campaignMatches({ path: "ruleset/x.md" }, "A", ["rules"])).toBe(false);
+    expect(campaignMatches({ path: "rules" }, "A", ["rules"])).toBe(true);
+  });
+
+  it("changes nothing without sources", () => {
+    expect(campaignMatches({ path: "rules/skills.md" }, "A")).toBe(false);
+    expect(campaignMatches({ path: "rules/skills.md" }, "A", [])).toBe(false);
+    expect(campaignMatches({ path: "rules/skills.md" }, "No campaign", ["rules"])).toBe(true);
+  });
+
+  it("filters arrays with sources", () => {
+    const notes = [{ path: "rules/a.md" }, { path: "Notes/b.md", campaign: "A" }, { path: "Notes/c.md" }] as any;
+    expect(filterByCampaign(notes, "A", ["rules"])).toHaveLength(2);
+  });
+});

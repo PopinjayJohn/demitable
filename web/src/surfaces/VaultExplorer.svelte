@@ -47,7 +47,7 @@
         if (filter !== "all" && vis(n) !== filter) return false;
         if (typeFilter && String((n as any).type ?? "") !== typeFilter) return false;
         if (workflowFilter && String((n as any).workflow ?? "") !== workflowFilter) return false;
-        if (!campaignMatches(n, appState.campaignFilter)) return false;
+        if (!campaignMatches(n, appState.campaignFilter, vaultStore.dataSources)) return false;
         const pf = appState.pathFilter;
         if (pf) {
           const p = String((n as any).path ?? "");

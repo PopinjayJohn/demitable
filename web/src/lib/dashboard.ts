@@ -29,6 +29,7 @@ export interface DashboardData {
   notes: NoteSummary[];
   counts: DashboardCounts;
   attention: NoteSummary[];
+  dataSources: string[];
   requests: string[];
   elapsedMs: number;
 }
@@ -157,5 +158,13 @@ export async function loadDashboard(
     );
   }
 
-  return { notes, counts, attention, requests, elapsedMs: elapsed };
+  // Data-source folders (ADR-0071): the server's normalised list, so
+  // the campaign filter can apply the same exception. Never trusted
+  // for access — only for filtering already-projected notes.
+  const rawSources = (json as { data_sources?: unknown })?.data_sources;
+  const dataSources = Array.isArray(rawSources)
+    ? rawSources.filter((s): s is string => typeof s === "string" && s.trim() !== "")
+    : [];
+
+  return { notes, counts, attention, dataSources, requests, elapsedMs: elapsed };
 }

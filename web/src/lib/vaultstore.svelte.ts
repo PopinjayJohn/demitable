@@ -9,6 +9,7 @@ import type { NoteSummary } from "./api";
 class VaultStore {
   notes = $state<NoteSummary[]>([]);
   attention = $state<NoteSummary[]>([]);
+  dataSources = $state<string[]>([]);
   counts = $state({ party: 0, gm: 0, owner: 0, private: 0, total: 0 });
   status = $state<string>("idle");
   elapsedMs = $state(0);
@@ -48,6 +49,7 @@ class VaultStore {
       const data = await loadDashboard(fetchImpl, DASHBOARD_BUDGET_MS, asPrincipal);
       this.notes = data.notes;
       this.attention = data.attention;
+      this.dataSources = data.dataSources ?? [];
       this.counts = data.counts;
       this.elapsedMs = data.elapsedMs;
       this.status = "loaded";
