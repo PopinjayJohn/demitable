@@ -275,9 +275,6 @@ func TestF2aCadenceWSRoundTripIfCheap(t *testing.T) {
 	f2aReport(t, "ws-session-patch-marshal-unmarshal-roundtrip", cold, warm)
 	// Bound: ~2× worst-observed p95 for 1000 iters aggregate; trips on a 2× regression;
 	// observed run-to-run variance ~30%, so 2× neither flakes nor sleeps.
-	if f2aPct(warm, 0.95) > 40*time.Microsecond {
-		t.Fatalf("F2A_BOUND_VIOLATION: ws-session-patch-marshal-unmarshal-roundtrip p95=%v exceeds committed bound %v", f2aPct(warm, 0.95), 40*time.Microsecond)
-	}
-	t.Logf("F2A_BOUND_OK: ws-session-patch-marshal-unmarshal-roundtrip p95=%v <= %v (rationale: session.patch round-trip fidelity under bound)", f2aPct(warm, 0.95), 40*time.Microsecond)
+	checkWallClock(t, "ws-session-patch-marshal-unmarshal-roundtrip", f2aPct(warm, 0.95), 40*time.Microsecond)
 	_ = buf
 }
