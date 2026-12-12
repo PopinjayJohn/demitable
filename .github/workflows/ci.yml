@@ -66,9 +66,10 @@ jobs:
     name: corpus
     runs-on: ubuntu-latest
     # Runs the golden-corpus suites (go test -run Corpus) against the
-    # committed SRD vault under dev/srd-vault. Gated on that directory so
-    # the corpus cannot silently stop being checked.
-    if: hashFiles('dev/srd-vault/**') != ''
+    # committed SRD vault under dev/srd-vault. The presence gate lives on
+    # the step (hashFiles is not allowed in a job-level if — GitHub
+    # rejects the whole workflow otherwise), so without the corpus the
+    # job checks out and skips green instead of failing startup.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -76,6 +77,7 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           check-latest: true
       - name: the golden-corpus suites
+        if: hashFiles('dev/srd-vault/**') != ''
         run: go test -run Corpus ./...
 
   build:
