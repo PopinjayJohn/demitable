@@ -19,6 +19,16 @@ func loadDemoVault(t *testing.T) *Vault {
 	return v
 }
 
+// needMirror skips tests that assert over the mirrored SRD corpus, a
+// transient build input that is not in the repository
+// (docs/corpus-provenance.md).
+func needMirror(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join("..", "..", "dev", "demo-campaign", "vault", "rules", "conditions.md")); err != nil {
+		t.Skip("SRD mirror absent (transient build input; see docs/corpus-provenance.md)")
+	}
+}
+
 func demoPrincipal(v *Vault, kind, id string) Principal {
 	switch kind {
 	case "gm":
@@ -78,6 +88,7 @@ var demoExpected = map[string][]string{
 }
 
 func TestM5DemoProjectionBothDirections(t *testing.T) {
+	needMirror(t)
 	v := loadDemoVault(t)
 	notes := v.AllNotes()
 	// Lower bound only, never an equality: the DM's own prep legitimately

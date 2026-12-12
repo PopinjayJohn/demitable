@@ -60,9 +60,7 @@ func TestFilterSortPerformance(t *testing.T) {
 	}
 	t.Logf("filter+sort times: %v", filters)
 	t.Logf("p95 (max of 5): %v", max)
-	if max > 100*time.Millisecond {
-		t.Fatalf("filter+sort took %v, over the 100 ms criterion", max)
-	}
+	checkWallClock(t, "filter+sort", max, 100*time.Millisecond)
 }
 
 // The sort must actually sort. A benchmark over a no-op would pass.

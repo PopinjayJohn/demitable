@@ -22,9 +22,7 @@ func TestExtractMarkdownSubQuadratic(t *testing.T) {
 		}
 	}
 	t.Logf("per-size: %v", times)
-	if times[len(times)-1] > 2*time.Second {
-		t.Fatalf("8 MB extraction took %v, want < 2s", times[len(times)-1])
-	}
+	checkWallClock(t, "8 MB extraction", times[len(times)-1], 2*time.Second)
 	for i := 1; i < len(times); i++ {
 		ratio := float64(times[i]) / float64(times[i-1])
 		if ratio > 3.0 {

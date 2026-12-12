@@ -22,6 +22,16 @@ func loadDemoVault(t *testing.T) *vault.Vault {
 	return v
 }
 
+// needMirror skips tests that assert over the mirrored SRD corpus, a
+// transient build input that is not in the repository
+// (docs/corpus-provenance.md).
+func needMirror(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join("..", "..", "dev", "demo-campaign", "vault", "rules", "conditions.md")); err != nil {
+		t.Skip("SRD mirror absent (transient build input; see docs/corpus-provenance.md)")
+	}
+}
+
 func demoPrincipal(v *vault.Vault, kind, id string) vault.Principal {
 	switch kind {
 	case "gm":
@@ -66,6 +76,7 @@ func countSubstring(s, sub string) int {
 }
 
 func TestExportHTMLVisibleSetBothDirections(t *testing.T) {
+	needMirror(t)
 	v := loadDemoVault(t)
 	p := vault.GM()
 	h := plugin.NewHost(v, nil)
@@ -103,12 +114,13 @@ func TestExportHTMLVisibleSetBothDirections(t *testing.T) {
 			t.Errorf("leaked invisible note body: %s", n.Name)
 		}
 	}
-	if len(visible) != 1710 {
-		t.Errorf("visible count = %d, want 1710", len(visible))
+	if len(visible) < 1710 {
+		t.Errorf("visible count = %d, want at least 1710 (mirror plus any DM prep)", len(visible))
 	}
 }
 
 func TestExportPlayerVisibleSet(t *testing.T) {
+	needMirror(t)
 	v := loadDemoVault(t)
 	p := demoPrincipal(v, "account", "p_ilva")
 	h := plugin.NewHost(v, nil)
@@ -124,8 +136,8 @@ func TestExportPlayerVisibleSet(t *testing.T) {
 	s := string(data)
 
 	visible := visibleNames(v, p)
-	if len(visible) != 1707 {
-		t.Fatalf("expected 1707 visible, got %d", len(visible))
+	if len(visible) < 1707 {
+		t.Fatalf("expected at least 1707 visible, got %d", len(visible))
 	}
 	for _, name := range visible {
 		if !strings.Contains(s, html.EscapeString(name)) {
