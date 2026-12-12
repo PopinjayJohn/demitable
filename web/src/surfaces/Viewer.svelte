@@ -154,7 +154,7 @@
           resolveWiki={(name) => linkRes.resolveWiki(name, currentDir)}
           resolveFile={linkRes.resolveFile}
           {currentDir}
-          onOpenNote={(uid) => (appState.selectedUid = uid)}
+          onOpenNote={(uid) => appState.openNote(uid)}
         />
       {/if}
     </div>

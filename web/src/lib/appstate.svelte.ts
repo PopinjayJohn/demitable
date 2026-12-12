@@ -98,6 +98,16 @@ class AppState {
     if (group === "wiki" && view) this.wikiView = view;
     pushRoute();
   }
+
+  /** Follow a link to a note: like go(), but for staying in (or
+   * entering) the viewer. Pushes so the browser Back button walks
+   * back through followed links; plain selection (explorer rows,
+   * auto-select, deep-link resolution) keeps replacing instead. */
+  openNote(uid: string | null) {
+    this.selectedUid = uid;
+    this.pendingNotePath = null;
+    pushRoute();
+  }
 }
 
 export const appState = new AppState();
@@ -105,8 +115,9 @@ export const appState = new AppState();
 // --- URL history -----------------------------------------------------------
 // Every page is its own URL (history API), so the browser back and
 // forward buttons work and pages are deep-linkable. go() pushes a new
-// entry; note selection within a view replaces the current entry so
-// browsing notes does not flood the history.
+// entry, as does openNote() for followed links; other selection changes
+// (explorer rows, auto-select, deep-link resolution) replace the current
+// entry so background syncs do not flood the history.
 
 function currentRouteURL(): string {
   // Folder path when known (canonical shareable form), uid form until
