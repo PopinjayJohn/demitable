@@ -110,7 +110,9 @@ func TestHTTPNotesCountGMvsAnonymous(t *testing.T) {
 			t.Fatalf("private journal %s visible to anonymous", u)
 		}
 	}
-	// A known GM-only note and a known public note pin both ends.
+	// A known GM-only note and (when the SRD mirror is present — it is a
+	// transient local build input, absent on clean checkouts) a known
+	// public note pin both ends.
 	foundGM := false
 	for _, x := range gitems {
 		if mm, _ := x.(map[string]any); mm["uid"] == "01KKPVGEW0BGJQFM3R5HYXYX1Z" {
@@ -120,14 +122,18 @@ func TestHTTPNotesCountGMvsAnonymous(t *testing.T) {
 	if !foundGM {
 		t.Fatal("GM lost a known party note")
 	}
-	foundPub := false
-	for _, x := range aitems {
-		if mm, _ := x.(map[string]any); mm["uid"] == "62AA327DC02AEA445090D6D3A2" {
-			foundPub = true // Conditions (public SRD): anonymous sees it
+	if _, ok := gmByUID["62AA327DC02AEA445090D6D3A2"]; ok {
+		foundPub := false
+		for _, x := range aitems {
+			if mm, _ := x.(map[string]any); mm["uid"] == "62AA327DC02AEA445090D6D3A2" {
+				foundPub = true // Conditions (public SRD): anonymous sees it
+			}
 		}
-	}
-	if !foundPub {
-		t.Fatal("anonymous lost the public SRD note")
+		if !foundPub {
+			t.Fatal("anonymous lost the public SRD note")
+		}
+	} else {
+		t.Log("SRD mirror absent; skipping the public-corpus pin")
 	}
 	// The GM's view is strictly larger: hidden material exists.
 	if len(gitems) <= len(aitems) {

@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/PopinjayJohn/demitable/internal/store"
@@ -107,9 +108,11 @@ type Vault struct {
 	// be normalised (see NormalizeDataSources) before use.
 	DataSources []string
 
-	// LastEvent is set by the watcher when a change is processed; used by
-	// tests to measure from the fsnotify event.
-	LastEvent time.Time
+	// lastEventUnixNano is set by the watcher when a change is processed;
+	// tests measure the fsnotify round-trip from it. Unix nanos in an
+	// atomic: processPath runs on debounced timer goroutines while
+	// readers poll concurrently, and a time.Time field races (-race).
+	lastEventUnixNano atomic.Int64
 }
 
 // Open reads a vault from disk.
@@ -394,6 +397,27 @@ func (v *Vault) addNote(n *Note) {
 }
 
 // GetNote returns a note by uid.
+// LastEvent reports when the watcher last processed a change, or the
+// zero time if it never has. Safe for concurrent pollers.
+func (v *Vault) LastEvent() time.Time {
+	if v == nil {
+		return time.Time{}
+	}
+	if ns := v.lastEventUnixNano.Load(); ns != 0 {
+		return time.Unix(0, ns)
+	}
+	return time.Time{}
+}
+
+// noteEvent stamps a processed watcher change. The watcher fires it
+// from debounced timer goroutines; the atomic keeps -race quiet.
+func (v *Vault) noteEvent() {
+	if v == nil {
+		return
+	}
+	v.lastEventUnixNano.Store(time.Now().UnixNano())
+}
+
 func (v *Vault) GetNote(uid string) *Note {
 	v.mu.RLock()
 	defer v.mu.RUnlock()

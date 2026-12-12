@@ -47,7 +47,7 @@ func TestVaultHTTPNoteReturnsUpdatedContent(t *testing.T) {
 	deadline := time.Now().Add(200 * time.Millisecond)
 	var latency time.Duration
 	for time.Now().Before(deadline) {
-		if !v.LastEvent.IsZero() {
+		if !v.LastEvent().IsZero() {
 			// ensure processed
 		}
 		// poll GET
@@ -57,7 +57,7 @@ func TestVaultHTTPNoteReturnsUpdatedContent(t *testing.T) {
 			json.NewDecoder(r.Body).Decode(&payload)
 			r.Body.Close()
 			if content, _ := payload["content"].(string); strings.Contains(content, "world") {
-				latency = time.Since(v.LastEvent)
+				latency = time.Since(v.LastEvent())
 				break
 			}
 		}

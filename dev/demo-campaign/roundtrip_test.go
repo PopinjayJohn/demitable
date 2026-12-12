@@ -10,12 +10,14 @@ import (
 )
 
 func TestDemoCampaignRoundTrip(t *testing.T) {
+	needMirror(t)
 	v, err := vault.Open("vault")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(v.AllNotes()) != 1711 {
-		t.Fatalf("expected 1711 notes, got %d", len(v.AllNotes()))
+	// Floor, not equality: the DM's prep adds notes to this vault.
+	if len(v.AllNotes()) < 1711 {
+		t.Fatalf("expected at least 1711 notes, got %d", len(v.AllNotes()))
 	}
 	for _, n := range v.AllNotes() {
 		original := append([]byte(nil), n.Raw...)

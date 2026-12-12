@@ -198,6 +198,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: build frontend
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: sync frontend into embed dir
+        run: |
+          rm -rf internal/server/webdist
+          mkdir -p internal/server/webdist
+          cp -r web/dist/. internal/server/webdist/
+          touch internal/server/webdist/.gitkeep
+      # The harness boots dist/demitable itself (e2e/helpers/boot.ts), so
+      # the binary must exist before playwright runs.
+      - name: build server binary
+        run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist/demitable ./cmd/demitable
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

@@ -166,7 +166,7 @@ func (w *Watcher) handleEvent(ev fsnotify.Event) {
 }
 
 func (w *Watcher) processPath(rel, full string) {
-	w.Vault.LastEvent = time.Now()
+	w.Vault.noteEvent()
 	// stat (reconcile CHMOD-as-removal)
 	fi, err := os.Stat(full)
 	if err != nil {

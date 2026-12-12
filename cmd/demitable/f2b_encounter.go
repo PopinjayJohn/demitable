@@ -766,6 +766,9 @@ func encounterHandlers(m *http.ServeMux, vlt *vault.Vault, sess *session.Store, 
 				b.WriteString(fmt.Sprintf("map: %q\n", mapRef))
 			}
 			b.WriteString("visibility: gm\n")
+			// Every vault note carries a workflow (the identity test
+			// requires one); registration artifacts are always active.
+			b.WriteString("workflow: active\n")
 			if len(parts) > 0 {
 				pb, _ := json.Marshal(parts)
 				b.WriteString("participants: " + string(pb) + "\n")
